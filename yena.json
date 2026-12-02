@@ -1,6 +1,7 @@
 {
 	"name": "account",
 	"version": "0.9.0",
+	"category": "storage",
 	"description": "Accounts for services (GitHub built in, your own kinds of credentials) that the assistant and other modules use without seeing their secrets",
 	"runtime": "node",
 	"entry": "src/index.ts",
