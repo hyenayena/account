@@ -142,6 +142,7 @@ export function createProvider(deps: {store: Store; kinds: Kinds; grants: Grants
 			audited(caller, 'create', {kind: input.kind, account: input.name}, async () => {
 				await require(caller, input.kind, 'write');
 				const kind = await kinds.get(input.kind);
+				if (kind.userOnly && !kind.moduleOnly) throw new Error(`Accounts of kind "${kind.name}" are added by the user`);
 				if (kind.ssh) throw new Error(`Accounts of kind "${kind.name}" are made by the user (account add), not by a module`);
 				return info(await store.add({name: input.name, kind, ...(input.fields && {fields: {...input.fields}}), ssh: false}));
 			}),

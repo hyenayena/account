@@ -2,9 +2,11 @@ import {readFileSync} from 'node:fs';
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 
-export type SecretCheck = 'anthropic-key';
-export type Field = {key: string; secret: boolean; required: boolean; check?: SecretCheck};
-export type Kind = {name: string; fields: Field[]; ssh: boolean; oneOf: string[][]; builtin: boolean};
+export type SecretCheck = 'anthropic-key' | 'doer-pairing-code' | 'doer-peer' | 'x25519-private';
+// writer 'module': the field is written by the module that owns the kind, never typed in by the user.
+export type Field = {key: string; secret: boolean; required: boolean; check?: SecretCheck; writer?: 'module'};
+// userOnly: an assistant run never changes such accounts; moduleOnly: only a module creates them (built-in kinds only).
+export type Kind = {name: string; fields: Field[]; ssh: boolean; oneOf: string[][]; builtin: boolean; userOnly?: boolean; moduleOnly?: boolean};
 
 export const KIND_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 export const FIELD_KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
@@ -31,6 +33,26 @@ export const BUILTIN_KINDS: Kind[] = [
 		ssh: false,
 		oneOf: [],
 		builtin: true,
+	},
+	{
+		name: 'doer',
+		fields: [
+			{key: 'code', secret: true, required: false, check: 'doer-pairing-code'},
+			{key: 'peer', secret: true, required: false, check: 'doer-peer', writer: 'module'},
+		],
+		ssh: false,
+		oneOf: [['code', 'peer']],
+		builtin: true,
+		userOnly: true,
+	},
+	{
+		name: 'doer-server',
+		fields: [{key: 'private', secret: true, required: true, check: 'x25519-private', writer: 'module'}],
+		ssh: false,
+		oneOf: [],
+		builtin: true,
+		userOnly: true,
+		moduleOnly: true,
 	},
 ];
 

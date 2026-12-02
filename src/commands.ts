@@ -199,7 +199,12 @@ const kindLine = (k: Kind) => {
 	return `  ${k.name}${k.builtin ? ' (built in)' : ''}: ${[...fields, ...(k.ssh ? ['SSH key'] : []), ...groups].join(', ')}`;
 };
 
-type OpenWizard = (control: MountControl) => UiElement;
+type OpenWizard = (control: MountControl, opts?: {assistant?: boolean}) => UiElement;
+
+// Doer accounts open the user's machines to yena: an assistant run may read their state but never add, change or remove them.
+function userOnlyGuard(kind: Kind, sub: string, ctx: CommandContext): void {
+	if (ctx.signal && kind.userOnly) throw new Error(`Accounts of kind "${kind.name}" are only for you to change in the console, never for an assistant (account ${sub})`);
+}
 
 function accountsTab(store: Store, openWizard: OpenWizard): SettingsTab {
 	const options = [
@@ -252,9 +257,9 @@ export function createCommand(deps: Deps): Command {
 	let wizard: typeof import('./ui/add-wizard.js') | undefined;
 	const loadWizard = async () => (wizard ??= await import('./ui/add-wizard.js'));
 	const wizardDeps = {store, kinds, ...(deps.onSecretsChanged && {onSecretsChanged: deps.onSecretsChanged})};
-	const openWizard: OpenWizard = control => {
+	const openWizard: OpenWizard = (control, opts) => {
 		if (!wizard) throw new Error('The form is still loading; press Enter again');
-		return wizard.addWizard(control, wizardDeps);
+		return wizard.addWizard(control, {...wizardDeps, ...(opts?.assistant && {assistant: true})});
 	};
 
 	const grants = deps.grants ?? createGrants(deps.dataDir, log);
@@ -375,7 +380,7 @@ export function createCommand(deps: Deps): Command {
 				case 'new': {
 					if (!ctx.mount || ctx.headless) throw new Error('"account new" needs the app (./yena); from a terminal use: account add <name> [--<field> <value>]…');
 					await loadWizard();
-					await ctx.mount(control => openWizard(control), {target: 'panel'});
+					await ctx.mount(control => openWizard(control, {assistant: ctx.signal !== undefined}), {target: 'panel'});
 					return;
 				}
 				case 'list':
@@ -428,6 +433,8 @@ export function createCommand(deps: Deps): Command {
 						true,
 					);
 					const kind = await kinds.get(flags.kind ?? DEFAULT_KIND);
+					if (kind.moduleOnly) throw new Error(`Accounts of kind "${kind.name}" are made by the doer module`);
+					userOnlyGuard(kind, 'add', ctx);
 					if (noSsh && !kind.ssh) throw new Error(`--no-ssh: kind "${kind.name}" has no SSH key anyway`);
 					const account = await store.add({name: checkName(name), kind, fields: flags.fields, ...(noSsh && {ssh: false})});
 					log.info('account added', {kind: kind.builtin ? kind.name : 'custom', fields: Object.keys(flags.fields).length, ssh: account.publicKey !== undefined});
@@ -450,7 +457,9 @@ export function createCommand(deps: Deps): Command {
 					const account = await store.get(checkName(name));
 					const {fields} = parseFlags(rest, false);
 					if (Object.keys(fields).length === 0) throw new Error('Nothing to set. Usage: account set <name> --<field> <value>…');
-					await store.setFields(account.name, await kinds.get(account.kind), fields);
+					const kind = await kinds.get(account.kind);
+					userOnlyGuard(kind, 'set', ctx);
+					await store.setFields(account.name, kind, fields);
 					ctx.print(`✓ ${account.name}: ${Object.keys(fields).join(', ')} updated`);
 					return;
 				}
@@ -461,6 +470,8 @@ export function createCommand(deps: Deps): Command {
 					const def = kind.fields.find(f => f.key === field);
 					if (!field) throw new Error(`Specify the field: ${kind.fields.filter(f => f.secret).map(f => f.key).join(', ') || 'this kind has no secret fields'}`);
 					if (!def?.secret) throw new Error(`"${clip(field)}" is not a secret field of ${kind.name} (secret fields: ${kind.fields.filter(f => f.secret).map(f => f.key).join(', ') || 'none'})`);
+					if (def.writer === 'module') throw new Error(`Field "${def.key}" is set by the doer module`);
+					userOnlyGuard(kind, 'secret', ctx);
 					if (flag !== undefined && flag !== '--clear') throw new Error(`Unknown option "${clip(flag)}"`);
 					if (flag === '--clear') {
 						await store.setSecret(account.name, field, undefined);
@@ -513,12 +524,14 @@ export function createCommand(deps: Deps): Command {
 				case 'disable':
 				case 'enable': {
 					const name = checkName(args[0]);
+					userOnlyGuard(await kinds.get((await store.get(name)).kind), sub, ctx);
 					await store.setDisabled(name, sub === 'disable');
 					return ctx.print(`✓ Account "${name}" ${sub === 'disable' ? 'disabled' : 'enabled'}`);
 				}
 				case 'remove':
 				case 'rm': {
 					const name = checkName(args[0]);
+					userOnlyGuard(await kinds.get((await store.get(name)).kind), 'remove', ctx);
 					await store.remove(name);
 					deps.onSecretsChanged?.();
 					log.info('account removed');

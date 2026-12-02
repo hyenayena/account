@@ -92,6 +92,8 @@ test('a kind of your own: fields on the command line, secrets only through the h
 	assert.deepEqual(await run(command, 'kinds'), [
 		'  github (built in): login, email, token (secret), SSH key, one of ssh | token',
 		'  anthropic-key (built in): key! (secret)',
+		'  doer (built in): code (secret), peer (secret), one of code | peer',
+		'  doer-server (built in): private! (secret)',
 		'  stripe: accountId!, token! (secret)',
 	]);
 	await assert.rejects(run(command, 'add pay --kind stripe --token sk_live_x'), /"token" is secret and is never typed in a command line/);
@@ -410,4 +412,19 @@ test('vault status adds a warn row for plaintext secrets only when there are any
 	await writeFile(path.join(dir, 'secrets', 'k1.json'), JSON.stringify({key: FAKE_KEY}), {mode: 0o600});
 	const dirty = tableRows(await runStyled(command, 'vault status'));
 	assert.deepEqual(dirty.rows[2], [{text: 'Not encrypted yet:', bold: true}, {text: '1 (encrypted at the next start of yena)', tone: 'warn'}]);
+});
+
+test('doer accounts: an assistant run cannot add, change, disable or remove them; the user can; module fields are refused', async () => {
+	const dir = await tmp();
+	const command = await load(dir);
+	const signal = new AbortController().signal;
+	await assert.rejects(run(command, 'add mac --kind doer', {signal}), /only for you to change in the console, never for an assistant \(account add\)/);
+	await assert.rejects(run(command, 'add srv --kind doer-server'), /are made by the doer module/);
+	assert.deepEqual((await run(command, 'add mac --kind doer'))[0], '✓ Account "mac" (doer) created');
+	await assert.rejects(run(command, 'secret mac peer'), /Field "peer" is set by the doer module/);
+	for (const line of ['secret mac code', 'disable mac', 'enable mac', 'remove mac', 'set mac --x y']) {
+		await assert.rejects(run(command, line, {signal}), /never for an assistant/, line);
+	}
+	assert.deepEqual(await run(command, 'disable mac'), ['✓ Account "mac" disabled']);
+	assert.deepEqual(await run(command, 'remove mac'), ['✓ Account "mac" deleted with its secrets and key']);
 });

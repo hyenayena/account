@@ -64,7 +64,7 @@ test('github step by step: name, login, skipped email, an SSH key, a skipped tok
 
 test('a kind of your own: a required field, then a secret that never reaches the screen', async () => {
 	const {store, ui} = await setup(true);
-	for (let i = 0; i < 2; i++) await ui.press(DOWN);
+	for (let i = 0; i < 3; i++) await ui.press(DOWN);
 	await ui.press('\r');
 	await ui.press('pay');
 	await ui.press('\r');
@@ -93,7 +93,7 @@ test('Esc before anything is saved cancels; Esc at a secret keeps the account an
 	first.ui.unmount();
 
 	const second = await setup(true);
-	for (let i = 0; i < 2; i++) await second.ui.press(DOWN);
+	for (let i = 0; i < 3; i++) await second.ui.press(DOWN);
 	await second.ui.press('\r');
 	await second.ui.press('pay');
 	await second.ui.press('\r');
@@ -110,7 +110,8 @@ test('the kind picker lists only the live kinds; an invalid Anthropic key shows 
 	const {store, ui} = await setup();
 	assert.match(ui.last(), /anthropic-key \(built in\)/);
 	assert.match(ui.last(), /github \(built in\)/);
-	assert.doesNotMatch(ui.all(), /anthropic-token|claude-login/);
+	assert.doesNotMatch(ui.all(), /anthropic-token|claude-login|doer-server/);
+	assert.match(ui.last(), /doer \(built in\)/);
 	await ui.press(DOWN);
 	await ui.press('\r');
 	await ui.press('k1');
@@ -126,5 +127,14 @@ test('the kind picker lists only the live kinds; an invalid Anthropic key shows 
 	await until(() => /created/.test(ui.last()));
 	assert.ok(!ui.all().includes(fake));
 	assert.equal(await store.secret('k1', 'key'), fake);
+	ui.unmount();
+});
+
+test('opened for an assistant, the picker hides the user-only kinds', async () => {
+	const dir = await tmp();
+	const ui = mount(<>{addWizard({close() {}}, {store: createStore(dir), kinds: createKinds(dir), assistant: true}) as React.ReactElement}</>);
+	await wait(40);
+	assert.match(ui.last(), /github \(built in\)/);
+	assert.doesNotMatch(ui.all(), /doer/);
 	ui.unmount();
 });

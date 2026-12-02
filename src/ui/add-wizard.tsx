@@ -7,7 +7,7 @@ import {colorEnabled, ListPicker, SecretInput, TextField, useViewHost} from './k
 
 const tone = (name: string) => (colorEnabled() ? name : undefined);
 
-export type WizardDeps = {store: Store; kinds: Kinds; onSecretsChanged?: () => void};
+export type WizardDeps = {store: Store; kinds: Kinds; onSecretsChanged?: () => void; assistant?: boolean};
 
 type Step =
 	| {at: 'kind'}
@@ -95,7 +95,7 @@ function Failed({control, message}: {control: MountControl; message: string}) {
 function Wizard({control, deps}: {control: MountControl; deps: WizardDeps}) {
 	const {store, kinds} = deps;
 	const [step, setStep] = useState<Step>({at: 'kind'});
-	const all = useRef(kinds.listSync()).current;
+	const all = useRef(kinds.listSync().filter(k => !k.moduleOnly && !(deps.assistant && k.userOnly))).current;
 	const cancel = () => control.close();
 	const host = control.host ? {host: control.host} : {};
 
@@ -114,7 +114,7 @@ function Wizard({control, deps}: {control: MountControl; deps: WizardDeps}) {
 		}
 	};
 
-	const secretFields = (kind: Kind) => kind.fields.filter(f => f.secret);
+	const secretFields = (kind: Kind) => kind.fields.filter(f => f.secret && f.writer !== 'module');
 
 	const nextSecret = (kind: Kind, account: Account, index: number, saved: string[]) => {
 		if (index < secretFields(kind).length) setStep({at: 'secret', kind, account, index, saved});

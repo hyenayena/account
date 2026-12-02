@@ -180,3 +180,15 @@ test('one audit record per call, metadata only: no value, no length', async () =
 	for (const secret of [KEY, KEY2]) assert.ok(!text.includes(secret));
 	assert.ok(audit.every(r => !Object.keys(r.fields!).some(k => /length|size|value/i.test(k))));
 });
+
+test('a module never creates a doer account; it creates a doer-server account and writes its checked key', async () => {
+	const {provider, grants} = await setup();
+	const doerGrants = {doer: 'write', 'doer-server': 'write'} as const;
+	await grants.allow('doer', {...doerGrants});
+	const me = caller(doerGrants, 'doer');
+	await assert.rejects(provider.create({name: 'mac', kind: 'doer'}, me), /Accounts of kind "doer" are added by the user/);
+	await provider.create({name: 'server', kind: 'doer-server'}, me);
+	await assert.rejects(provider.write('server', 'private', 'nope', me), /Not an X25519 private key/);
+	await provider.write('server', 'private', 'ef'.repeat(32), me);
+	assert.equal(await provider.read('server', 'private', me), 'ef'.repeat(32));
+});

@@ -52,3 +52,26 @@ test('secretLeaves: a passphrase with spaces stays a secret, only display and or
 	const blob = JSON.stringify({password: phrase, nested: {displayName: 'Another Long Name Here'}, list: ['Some Long Spaced Value']});
 	assert.deepEqual(secretLeaves(blob).sort(), [phrase, 'Some Long Spaced Value'].sort());
 });
+
+test('doer checks: pairing code shape, peer record, X25519 key; values are never echoed', () => {
+	const code = 'YD1-' + 'aB3-'.repeat(40);
+	checkSecret(kind('doer'), 'code', code);
+	refused('doer', 'code', 'YD2-' + 'x'.repeat(150), /^Not a yena-doer pairing code \(YD1-…\)$/);
+	refused('doer', 'code', 'YD1-short', /pairing code/);
+	refused('doer', 'code', 'YD1-' + 'a'.repeat(150) + ' ', /pairing code/);
+	const peer = JSON.stringify({v: 1, pub: 'ab'.repeat(32), host: 'mac', pairedAt: '2026-12-02T10:00:00.000Z'});
+	checkSecret(kind('doer'), 'peer', peer);
+	for (const bad of [
+		JSON.stringify({v: 2, pub: 'ab'.repeat(32), host: 'mac', pairedAt: '2026-12-02T10:00:00Z'}),
+		JSON.stringify({v: 1, pub: 'AB'.repeat(32), host: 'mac', pairedAt: '2026-12-02T10:00:00Z'}),
+		JSON.stringify({v: 1, pub: 'ab'.repeat(32), host: '', pairedAt: '2026-12-02T10:00:00Z'}),
+		JSON.stringify({v: 1, pub: 'ab'.repeat(32), host: 'mac', pairedAt: 'yesterday'}),
+		JSON.stringify({v: 1, pub: 'ab'.repeat(32), host: 'm'.repeat(1100), pairedAt: '2026-12-02T10:00:00Z'}),
+		'not json at all, but long enough',
+	]) {
+		refused('doer', 'peer', bad, /^Not a doer peer record/);
+	}
+	checkSecret(kind('doer-server'), 'private', 'cd'.repeat(32));
+	refused('doer-server', 'private', 'CD'.repeat(32), /^Not an X25519 private key/);
+	refused('doer-server', 'private', 'cd'.repeat(31), /X25519/);
+});
