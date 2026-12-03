@@ -41,7 +41,7 @@ export function checkSecret(kind: Kind | undefined, field: string, value: string
 	const check = kind?.fields.find(f => f.key === field)?.check;
 	if (value === '' || value.length > MAX_SECRET) throw new Error(`A secret is 1 to ${MAX_SECRET} characters`);
 	if (check === 'anthropic-key' && !ANTHROPIC_KEY.test(value)) throw new Error('Not an Anthropic API key (sk-ant-…)');
-	if (check === 'doer-pairing-code' && !PAIRING_CODE.test(value)) throw new Error('Not a yena-doer pairing code (YD1-…)');
+	if (check === 'doer-pairing-code' && !PAIRING_CODE.test(value)) throw new Error('Not a yenadoer pairing code (YD1-…)');
 	if (check === 'doer-peer' && !validPeer(value)) throw new Error('Not a doer peer record ({v: 1, pub, host, pairedAt})');
 	if (check === 'x25519-private' && !HEX_KEY.test(value)) throw new Error('Not an X25519 private key (64 lowercase hex characters)');
 }

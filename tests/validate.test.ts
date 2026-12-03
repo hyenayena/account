@@ -56,7 +56,7 @@ test('secretLeaves: a passphrase with spaces stays a secret, only display and or
 test('doer checks: pairing code shape, peer record, X25519 key; values are never echoed', () => {
 	const code = 'YD1-' + 'aB3-'.repeat(40);
 	checkSecret(kind('doer'), 'code', code);
-	refused('doer', 'code', 'YD2-' + 'x'.repeat(150), /^Not a yena-doer pairing code \(YD1-…\)$/);
+	refused('doer', 'code', 'YD2-' + 'x'.repeat(150), /^Not a yenadoer pairing code \(YD1-…\)$/);
 	refused('doer', 'code', 'YD1-short', /pairing code/);
 	refused('doer', 'code', 'YD1-' + 'a'.repeat(150) + ' ', /pairing code/);
 	const peer = JSON.stringify({v: 1, pub: 'ab'.repeat(32), host: 'mac', pairedAt: '2026-12-02T10:00:00.000Z'});
