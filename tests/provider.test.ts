@@ -192,3 +192,13 @@ test('a module never creates a doer account; it creates a doer-server account an
 	await provider.write('server', 'private', 'ef'.repeat(32), me);
 	assert.equal(await provider.read('server', 'private', me), 'ef'.repeat(32));
 });
+
+test('the pin module creates pin accounts and writes their checked key', async () => {
+	const {provider, grants} = await setup();
+	await grants.allow('pin', {pin: 'write'});
+	const me = caller({pin: 'write'}, 'pin');
+	await provider.create({name: 'pin-desk', kind: 'pin'}, me);
+	await assert.rejects(provider.write('pin-desk', 'key', 'nope', me), /Not a pin key/);
+	await provider.write('pin-desk', 'key', 'ab'.repeat(32), me);
+	assert.equal(await provider.read('pin-desk', 'key', me), 'ab'.repeat(32));
+});

@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 
-export type SecretCheck = 'anthropic-key' | 'doer-pairing-code' | 'doer-peer' | 'x25519-private';
+export type SecretCheck = 'anthropic-key' | 'doer-pairing-code' | 'doer-peer' | 'x25519-private' | 'pin-key';
 // writer 'module': the field is written by the module that owns the kind, never typed in by the user.
 export type Field = {key: string; secret: boolean; required: boolean; check?: SecretCheck; writer?: 'module'};
 // userOnly: an assistant run never changes such accounts; moduleOnly: only a module creates them (built-in kinds only).
@@ -48,6 +48,15 @@ export const BUILTIN_KINDS: Kind[] = [
 	{
 		name: 'doer-server',
 		fields: [{key: 'private', secret: true, required: true, check: 'x25519-private', writer: 'module'}],
+		ssh: false,
+		oneOf: [],
+		builtin: true,
+		userOnly: true,
+		moduleOnly: true,
+	},
+	{
+		name: 'pin',
+		fields: [{key: 'key', secret: true, required: true, check: 'pin-key', writer: 'module'}],
 		ssh: false,
 		oneOf: [],
 		builtin: true,

@@ -13,6 +13,7 @@ Built in:
 - `anthropic-key`: `key` (secret, required): an Anthropic API key, checked to look like `sk-ant-…` (a subscription token, `sk-ant-oat…`, is refused).
 - `doer`: `code` (secret, a `YD1-…` pairing code you paste) or `peer` (secret, written by the doer module after pairing). Only you add, change or remove doer accounts: an assistant is refused.
 - `doer-server`: `private` (secret, the server's key), created and written by the doer module only.
+- `pin`: `key` (secret, 64 hex, the key a pin shares with yena), created and written by the pin module only (`pin pair`); user-only like the doer kinds.
 
 Retired kinds: `anthropic-token` (subscription tokens) and `claude-login` (Claude Code logins) are no longer stored, offered or accepted (`RETIRED_KINDS`, Anthropic's rules: a subscription is used only through Claude Code's own sign-in). `kind add` refuses their names and the kinds file ignores them. At load the module removes the accounts of these kinds with their secrets (`src/retire.ts`), drops them from every grant (`grants.dropKinds`) and writes the counts to `retired.json`; a later start changes nothing.
 

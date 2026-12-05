@@ -433,7 +433,7 @@ export function createCommand(deps: Deps): Command {
 						true,
 					);
 					const kind = await kinds.get(flags.kind ?? DEFAULT_KIND);
-					if (kind.moduleOnly) throw new Error(`Accounts of kind "${kind.name}" are made by the doer module`);
+					if (kind.moduleOnly) throw new Error(`Accounts of kind "${kind.name}" are made by the ${kind.name === 'pin' ? 'pin' : 'doer'} module`);
 					userOnlyGuard(kind, 'add', ctx);
 					if (noSsh && !kind.ssh) throw new Error(`--no-ssh: kind "${kind.name}" has no SSH key anyway`);
 					const account = await store.add({name: checkName(name), kind, fields: flags.fields, ...(noSsh && {ssh: false})});

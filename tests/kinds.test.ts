@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import {createKinds, missingOf, parseFields, RETIRED_KINDS} from '../src/kinds.js';
 import {github, tmp} from './helpers.js';
 
-const BUILT_IN = ['github', 'anthropic-key', 'doer', 'doer-server'];
+const BUILT_IN = ['github', 'anthropic-key', 'doer', 'doer-server', 'pin'];
 
 test('github is built in: login, email, a secret token, an SSH key, and one of key or token', async () => {
 	const [first] = await createKinds(await tmp()).list();
@@ -82,7 +82,7 @@ test('the Anthropic key kind is built in with its check; the subscription kinds 
 	const kinds = createKinds(await tmp());
 	assert.deepEqual((await kinds.get('anthropic-key')).fields, [{key: 'key', secret: true, required: true, check: 'anthropic-key'}]);
 	assert.deepEqual([...RETIRED_KINDS], ['anthropic-token', 'claude-login']);
-	assert.deepEqual((await kinds.list()).map(k => k.name), ['github', 'anthropic-key', 'doer', 'doer-server']);
+	assert.deepEqual((await kinds.list()).map(k => k.name), ['github', 'anthropic-key', 'doer', 'doer-server', 'pin']);
 	for (const name of RETIRED_KINDS) {
 		await assert.rejects(kinds.get(name), /Unknown kind/);
 		await assert.rejects(kinds.add(name, ['x']), {message: `Kind "${name}" is retired and cannot be added`});
@@ -93,8 +93,8 @@ test('the Anthropic key kind is built in with its check; the subscription kinds 
 test('kinds-file entries with retired names are ignored', async () => {
 	const dir = await tmp();
 	await writeFile(path.join(dir, 'kinds.json'), JSON.stringify({v: 1, kinds: [{name: 'claude-login', fields: [{key: 'login', secret: true}]}, {name: 'anthropic-token', fields: [{key: 'token', secret: true}]}, {name: 'mine', fields: [{key: 'x', secret: false}]}]}));
-	assert.deepEqual((await createKinds(dir).list()).map(k => k.name), ['github', 'anthropic-key', 'doer', 'doer-server', 'mine']);
-	assert.deepEqual(createKinds(dir).listSync().map(k => k.name), ['github', 'anthropic-key', 'doer', 'doer-server', 'mine']);
+	assert.deepEqual((await createKinds(dir).list()).map(k => k.name), ['github', 'anthropic-key', 'doer', 'doer-server', 'pin', 'mine']);
+	assert.deepEqual(createKinds(dir).listSync().map(k => k.name), ['github', 'anthropic-key', 'doer', 'doer-server', 'pin', 'mine']);
 });
 
 test('the kinds file cannot shadow a built-in kind or set a check', async () => {
@@ -133,4 +133,12 @@ test('doer and doer-server are built in, user-only, with module-written fields; 
 	);
 	const sneaky = await createKinds(dir).get('sneaky');
 	assert.deepEqual(sneaky, {name: 'sneaky', fields: [{key: 'k', secret: true, required: false}], ssh: false, oneOf: [], builtin: false});
+});
+
+test('pin is built in, user-only and module-only, with a module-written key', async () => {
+	const kinds = createKinds(await tmp());
+	const pin = await kinds.get('pin');
+	assert.equal(pin.userOnly, true);
+	assert.equal(pin.moduleOnly, true);
+	assert.deepEqual(pin.fields, [{key: 'key', secret: true, required: true, check: 'pin-key', writer: 'module'}]);
 });

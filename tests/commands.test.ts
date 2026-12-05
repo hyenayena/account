@@ -94,6 +94,7 @@ test('a kind of your own: fields on the command line, secrets only through the h
 		'  anthropic-key (built in): key! (secret)',
 		'  doer (built in): code (secret), peer (secret), one of code | peer',
 		'  doer-server (built in): private! (secret)',
+		'  pin (built in): key! (secret)',
 		'  stripe: accountId!, token! (secret)',
 	]);
 	await assert.rejects(run(command, 'add pay --kind stripe --token sk_live_x'), /"token" is secret and is never typed in a command line/);
