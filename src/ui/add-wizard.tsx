@@ -49,7 +49,7 @@ function Done({control, kind, account, saved, missing}: {control: MountControl; 
 		(input, key) => {
 			if (control.host?.isHostKey(input, key)) return;
 			if (input === 'c' && account.publicKey && control.copyToClipboard) {
-				setCopied(control.copyToClipboard(account.publicKey) ? 'Public key copied' : 'Could not copy');
+				setCopied(control.copyToClipboard(account.publicKey) ? 'Public key copied · not in the clipboard? Ctrl+X shows it to select' : 'Could not copy');
 				return;
 			}
 			if (key.return || key.escape || (key.ctrl && input === 'c')) control.close();
