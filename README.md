@@ -11,6 +11,7 @@ Fields are optional unless marked required (`!`). A kind may also have one-of gr
 Built in:
 - `github`: `login`, `email`, `token` (secret), an SSH key generated with the account unless `--no-ssh`, and the group `ssh | token` (a key for git, a token for the API; either is enough). It is the default kind.
 - `anthropic-key`: `key` (secret, required): an Anthropic API key, checked to look like `sk-ant-…` (a subscription token, `sk-ant-oat…`, is refused).
+- `xai-key`: `key` (secret, required): an xAI API key for the grok module, checked to look like `xai-…`.
 - `doer`: `code` (secret, a `YD1-…` pairing code you paste) or `peer` (secret, written by the doer module after pairing). Only you add, change or remove doer accounts: an assistant is refused.
 - `doer-server`: `private` (secret, the server's key), created and written by the doer module only.
 - `pin`: `key` (secret, 64 hex, the key a pin shares with yena), created and written by the pin module only (`pin pair`); user-only like the doer kinds.

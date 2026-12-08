@@ -27,6 +27,13 @@ test('anthropic-key: sk-ant- but not a subscription token', () => {
 	refused('anthropic-key', 'key', `${fakeKey} extra`, /Not an Anthropic API key/);
 });
 
+test('xai-key: xai- and a long tail', () => {
+	checkSecret(kind('xai-key'), 'key', 'xai-' + 'Q7w2'.repeat(15));
+	refused('xai-key', 'key', 'xai-short', /^Not an xAI API key \(xai-…\)$/);
+	refused('xai-key', 'key', fakeKey, /Not an xAI API key/);
+	refused('xai-key', 'key', `xai-${'a'.repeat(30)} extra`, /Not an xAI API key/);
+});
+
 test('other fields: 1 to 8192 characters', () => {
 	checkSecret(stripe, 'token', 'x');
 	checkSecret(undefined, 'token', 'x'.repeat(8192));

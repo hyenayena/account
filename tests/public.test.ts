@@ -20,7 +20,7 @@ test('another module reaches the accounts from its own data dir, secrets by name
 	await store.setSecret('pay', 'token', 'sk_test_123456');
 
 	const accounts = accountsFor(own);
-	assert.deepEqual((await accounts.kinds()).map(k => k.name), ['github', 'anthropic-key', 'doer', 'doer-server', 'pin', 'stripe']);
+	assert.deepEqual((await accounts.kinds()).map(k => k.name), ['github', 'anthropic-key', 'xai-key', 'doer', 'doer-server', 'pin', 'stripe']);
 	assert.deepEqual(await accounts.list('stripe'), [{name: 'pay', kind: 'stripe', fields: {accountId: 'acct_1'}, secrets: ['token'], disabled: false, ssh: false, missing: []}]);
 	assert.deepEqual(await accounts.list('github'), []);
 	assert.ok(!JSON.stringify(await accounts.list()).includes('sk_test'), 'list never carries secret values');
