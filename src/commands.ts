@@ -203,7 +203,7 @@ type OpenWizard = (control: MountControl, opts?: {assistant?: boolean}) => UiEle
 
 // Doer accounts open the user's machines to yena: an assistant run may read their state but never add, change or remove them.
 function userOnlyGuard(kind: Kind, sub: string, ctx: CommandContext): void {
-	if (ctx.signal && kind.userOnly) throw new Error(`Accounts of kind "${kind.name}" are only for you to change in the console, never for an assistant (account ${sub})`);
+	if (byAssistant(ctx) && kind.userOnly) throw new Error(`Accounts of kind "${kind.name}" are only for you to change in the console, never for an assistant (account ${sub})`);
 }
 
 function accountsTab(store: Store, openWizard: OpenWizard): SettingsTab {
@@ -230,7 +230,16 @@ function accountsTab(store: Store, openWizard: OpenWizard): SettingsTab {
 	};
 }
 
+// An assistant's run carries a signal; so does a line the user sent from the yena app (origin 'ui'), which is the user.
+const byAssistant = (ctx: CommandContext): boolean => ctx.signal !== undefined && ctx.origin !== 'ui';
+
 async function enterSecret(ctx: CommandContext, label: string, save: (value: string) => Promise<void>): Promise<boolean> {
+	if (ctx.dialog) {
+		const value = await ctx.dialog.prompt({kind: 'secret', label});
+		if (value === undefined || value === '') return false;
+		await save(value);
+		return true;
+	}
 	if (!ctx.mount || ctx.headless) throw new Error('"account secret" needs the app (./yena): the secret is typed into a hidden input there');
 	const {secretView} = await import('./ui/secret-view.js');
 	let result: {saved: boolean; error?: Error} = {saved: false};
@@ -287,7 +296,7 @@ export function createCommand(deps: Deps): Command {
 	}
 
 	async function changeGrants(sub: 'grant' | 'revoke', args: string[], ctx: CommandContext): Promise<void> {
-		if (ctx.signal) throw new Error(`"account ${sub}" is only for you to run in the console, never for an assistant`);
+		if (byAssistant(ctx)) throw new Error(`"account ${sub}" is only for you to run in the console, never for an assistant`);
 		const [module, ...kindArgs] = args;
 		if (!module) throw new Error(`Specify the module. Usage: account ${sub} <module> [kind]…`);
 		if (sub === 'revoke') {
@@ -338,19 +347,22 @@ export function createCommand(deps: Deps): Command {
 				return printStyled(ctx, [table(rows)]);
 			}
 			case 'rotate': {
-				if (ctx.signal) throw new Error('"account vault rotate" is only for you to run in the console, never for an assistant');
+				if (byAssistant(ctx)) throw new Error('"account vault rotate" is only for you to run in the console, never for an assistant');
 				const r = await rotate(store, log);
 				deps.onSecretsChanged?.();
 				return ctx.print(`✓ Vault key ${r.kid}: ${r.secrets} secret file${r.secrets === 1 ? '' : 's'} and ${r.keys} SSH key${r.keys === 1 ? '' : 's'} re-encrypted, the old key dropped`);
 			}
 			case 'reset': {
-				if (ctx.signal) throw new Error('"account vault reset" is only for you to run in the console, never for an assistant');
-				if (!ctx.mount || ctx.headless) throw new Error('"account vault reset" needs the app (./yena): you confirm it by typing there');
+				if (byAssistant(ctx)) throw new Error('"account vault reset" is only for you to run in the console, never for an assistant');
+				if (!ctx.dialog && (!ctx.mount || ctx.headless)) throw new Error('"account vault reset" needs the app (./yena): you confirm it by typing there');
 				const counts = await inventory(store);
-				const {confirmView} = await import('./ui/confirm-view.js');
 				let confirmed = false;
 				const question = `Drop ${counts.undecryptable} entr${counts.undecryptable === 1 ? 'y' : 'ies'} that cannot be decrypted and make a new key if needed? Type reset`;
-				await ctx.mount(control => confirmView(control, question, 'reset', ok => (confirmed = ok)), {target: 'panel'});
+				if (ctx.dialog) confirmed = (await ctx.dialog.prompt({kind: 'typed', label: question, expect: 'reset'})) === 'reset';
+				else {
+					const {confirmView} = await import('./ui/confirm-view.js');
+					await ctx.mount!(control => confirmView(control, question, 'reset', ok => (confirmed = ok)), {target: 'panel'});
+				}
 				if (!confirmed) return ctx.print('Cancelled, nothing changed');
 				const r = await reset(store, log);
 				deps.onSecretsChanged?.();
@@ -380,7 +392,7 @@ export function createCommand(deps: Deps): Command {
 				case 'new': {
 					if (!ctx.mount || ctx.headless) throw new Error('"account new" needs the app (./yena); from a terminal use: account add <name> [--<field> <value>]…');
 					await loadWizard();
-					await ctx.mount(control => openWizard(control, {assistant: ctx.signal !== undefined}), {target: 'panel'});
+					await ctx.mount(control => openWizard(control, {assistant: byAssistant(ctx)}), {target: 'panel'});
 					return;
 				}
 				case 'list':

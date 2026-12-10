@@ -1,6 +1,6 @@
 {
 	"name": "account",
-	"version": "0.9.4",
+	"version": "0.9.5",
 	"category": "storage",
 	"description": "Accounts for services (GitHub built in, your own kinds of credentials) that the assistant and other modules use without seeing their secrets",
 	"runtime": "node",

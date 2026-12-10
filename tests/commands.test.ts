@@ -355,6 +355,14 @@ test('vault: status shows counts only; rotate and reset refuse assistants; reset
 	await run(command, 'vault', {showHelp: p => void (shown = p)});
 	assert.deepEqual(shown, ['vault']);
 	await assert.rejects(run(command, 'vault nope'), /Unknown subcommand "vault nope"/);
+	const asked: unknown[] = [];
+	const dialog = (answer: string | undefined) => ({ask: async () => true, edit: async () => undefined, prompt: async (req: unknown) => (asked.push(req), answer)});
+	await run(command, 'add k2 --kind anthropic-key');
+	await run(command, 'secret k2 key', {dialog: dialog(FAKE_KEY)});
+	assert.deepEqual(asked.at(-1), {kind: 'secret', label: (asked.at(-1) as {label: string}).label});
+	assert.match((await run(command, 'show k2')).join('\n'), /key!: set/);
+	assert.deepEqual(await run(command, 'vault reset', {dialog: dialog('nope'), signal, origin: 'ui'}), ['Cancelled, nothing changed'], 'a line from the yena app is the user, though it carries a signal');
+	assert.equal((asked.at(-1) as {kind: string; expect: string}).expect, 'reset');
 });
 
 test('the log redactor masks a stored key and the vault key', async () => {
