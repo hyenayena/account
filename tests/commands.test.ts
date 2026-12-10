@@ -93,6 +93,7 @@ test('a kind of your own: fields on the command line, secrets only through the h
 		'  github (built in): login, email, token (secret), SSH key, one of ssh | token',
 		'  anthropic-key (built in): key! (secret)',
 		'  xai-key (built in): key! (secret)',
+		'  gemini-key (built in): key! (secret)',
 		'  doer (built in): code (secret), peer (secret), one of code | peer',
 		'  doer-server (built in): private! (secret)',
 		'  pin (built in): key! (secret)',

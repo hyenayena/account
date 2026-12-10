@@ -64,7 +64,7 @@ test('github step by step: name, login, skipped email, an SSH key, a skipped tok
 
 test('a kind of your own: a required field, then a secret that never reaches the screen', async () => {
 	const {store, ui} = await setup(true);
-	for (let i = 0; i < 3; i++) await ui.press(DOWN);
+	for (let i = 0; i < 5; i++) await ui.press(DOWN);
 	await ui.press('\r');
 	await ui.press('pay');
 	await ui.press('\r');
@@ -93,7 +93,7 @@ test('Esc before anything is saved cancels; Esc at a secret keeps the account an
 	first.ui.unmount();
 
 	const second = await setup(true);
-	for (let i = 0; i < 3; i++) await second.ui.press(DOWN);
+	for (let i = 0; i < 5; i++) await second.ui.press(DOWN);
 	await second.ui.press('\r');
 	await second.ui.press('pay');
 	await second.ui.press('\r');
