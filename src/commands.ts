@@ -246,7 +246,7 @@ function accountsTab(store: Store, openWizard: OpenWizard): SettingsTab {
 	});
 	return {
 		title: 'Accounts',
-		actions: [{key: 'account.add', label: 'Add account…', description: 'step by step: kind, name, fields, secrets', open: openWizard}],
+		actions: [{key: 'account.add', label: 'Add account…', description: 'step by step: kind, name, fields, secrets', open: openWizard, line: 'account new'}],
 		settings: store.listSync().map(settingFor),
 	};
 }
