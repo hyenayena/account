@@ -1,13 +1,27 @@
 import React, {useRef, useState} from 'react';
 import {Box, Text, useInput} from 'ink';
 import type {MountControl, UiElement} from '../../../../src/api.js';
-import {missingOf, type Kind, type Kinds} from '../kinds.js';
-import {checkFields, NAME, type Account, type Store} from '../store.js';
+import {checkFields, missingOf, NAME} from '../fields.js';
+import type {Kind} from '../kinds.js';
+import type {Account} from '../store.js';
 import {colorEnabled, ListPicker, SecretInput, TextField, useViewHost} from './kit.js';
 
 const tone = (name: string) => (colorEnabled() ? name : undefined);
 
-export type WizardDeps = {store: Store; kinds: Kinds; onSecretsChanged?: () => void; assistant?: boolean};
+/** What the wizard needs of the store and the kinds (the console's, or a yena app's calls to the service). */
+export type WizardStore = {
+	listSync(): readonly {name: string}[];
+	add(a: {name: string; kind: Kind; fields: Record<string, string>; ssh: boolean}): Promise<Account>;
+	setSecret(name: string, key: string, value: string): Promise<unknown>;
+};
+export type WizardDeps = {
+	store: WizardStore;
+	kinds: {listSync(): readonly Kind[]};
+	onSecretsChanged?: () => void;
+	assistant?: boolean;
+	/** Set in a yena app: the wizard ends once the account exists; the service asks its secrets (they never ride a call). */
+	onCreated?: (kind: Kind, account: Account) => void;
+};
 
 type Step =
 	| {at: 'kind'}
@@ -108,6 +122,11 @@ function Wizard({control, deps}: {control: MountControl; deps: WizardDeps}) {
 		setStep({at: 'saving'});
 		try {
 			const account = await store.add({name, kind, fields, ssh});
+			if (deps.onCreated) {
+				deps.onCreated(kind, account);
+				control.close();
+				return;
+			}
 			nextSecret(kind, account, 0, []);
 		} catch (error) {
 			setStep({at: 'error', message: (error as Error).message});

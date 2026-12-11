@@ -4,6 +4,7 @@ import {chmod, mkdir, open, readdir, readFile, rename, rm, writeFile} from 'node
 import path from 'node:path';
 import type {Logger} from '../../../src/api.js';
 import {createKinds, type Kind} from './kinds.js';
+import {checkFields, NAME} from './fields.js';
 import {noopLog} from './log.js';
 import {generateEd25519} from './openssh.js';
 import {checkSecret, secretLeaves} from './validate.js';
@@ -27,28 +28,12 @@ export const SECRETS_DIR = 'secrets';
 export const KEYS_DIR = 'keys';
 export const DISABLED_DIR = 'disabled';
 
-export const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
-const EMAIL = /^[^\s'"<>@]{1,64}@[^\s'"<>@]{1,190}$/;
-const MAX_VALUE = 1024;
-const CONTROL = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f]');
+export {checkFields, NAME};
 
 export function checkName(name: string | undefined): string {
 	if (!name) throw new Error('Specify the account name');
 	if (!NAME.test(name)) throw new Error(`Invalid account name "${name.slice(0, 40)}": use a-z, 0-9, "-" and "_", at most 32 characters`);
 	return name;
-}
-
-export function checkFields(kind: Kind, fields: Record<string, string>): Record<string, string> {
-	for (const [key, value] of Object.entries(fields)) {
-		const field = kind.fields.find(f => f.key === key);
-		if (!field) throw new Error(`Kind "${kind.name}" has no field "${key.slice(0, 40)}" (fields: ${kind.fields.map(f => f.key).join(', ')})`);
-		if (field.secret) throw new Error(`"${key}" is secret and is never typed in a command line. Enter it with: account secret <name> ${key}`);
-		if (value === '' || value.length > MAX_VALUE || CONTROL.test(value)) throw new Error(`Invalid value for "${key}"`);
-		if (kind.name === 'github' && key === 'login' && !LOGIN.test(value)) throw new Error('Invalid login: letters, digits and "-", at most 39 characters');
-		if (key === 'email' && !EMAIL.test(value)) throw new Error('Invalid email');
-	}
-	return fields;
 }
 
 const validStored = (a: unknown): a is Record<string, unknown> & {name: string} => {

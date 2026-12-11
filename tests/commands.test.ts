@@ -439,3 +439,35 @@ test('doer accounts: an assistant run cannot add, change, disable or remove them
 	assert.deepEqual(await run(command, 'disable mac'), ['✓ Account "mac" disabled']);
 	assert.deepEqual(await run(command, 'remove mac'), ['✓ Account "mac" deleted with its secrets and key']);
 });
+
+test('account new in a yena app: the wizard makes the account by a call; its secrets are asked after, in the dialog', async () => {
+	const dir = await tmp();
+	let calls: Record<string, (arg: unknown) => unknown> | undefined;
+	const command = await load(dir, {registerUi: c => void (calls = c)});
+	let token = '';
+	const asked: string[] = [];
+	const {out, ctx} = makeCtx();
+	await command.run(['new'], {
+		...ctx,
+		dialog: {
+			prompt: async (p: {kind: string; label: string}) => {
+				asked.push(`${p.kind}:${p.label}`);
+				return '';
+			},
+		} as never,
+		view: async spec => {
+			const data = spec.data as {module: string; view: string; props: {form: string; kinds: {name: string}[]; taken: string[]}};
+			assert.deepEqual([data.module, data.view], ['account', 'wizard']);
+			assert.ok(data.props.kinds.some(k => k.name === 'github'));
+			token = data.props.form;
+			await assert.rejects(Promise.resolve(calls!['add']!({form: token, name: 'Bad Name', kind: 'github', fields: {}, ssh: false})), /Invalid account name/);
+			await assert.rejects(Promise.resolve(calls!['add']!({form: token, name: 'x', kind: 'github', fields: {token: 'no'}, ssh: false})), /secret/);
+			const made = (await calls!['add']!({form: token, name: 'work', kind: 'github', fields: {login: 'octo'}, ssh: false})) as {name: string};
+			assert.equal(made.name, 'work');
+			await assert.rejects(Promise.resolve(calls!['add']!({form: token, name: 'two', kind: 'github', fields: {}, ssh: false})), /already made/);
+		},
+	});
+	assert.deepEqual(asked, ['secret:token for work (empty skips it)']);
+	assert.match(out.join('\n'), /Account "work" \(github\) created[\s\S]*Still needed: ssh\|token/);
+	await assert.rejects(Promise.resolve(calls!['add']!({form: token, name: 'late', kind: 'github', fields: {}, ssh: false})), /closed/);
+});

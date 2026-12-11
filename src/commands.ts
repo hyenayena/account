@@ -1,9 +1,10 @@
-import type {BuildInfo, Command, CommandContext, CredentialAccess, Logger, MountControl, Setting, SettingsTab, StyledCell, Subcommand, UiElement} from '../../../src/api.js';
+import {randomUUID} from 'node:crypto';
+import type {BuildInfo, Command, CommandContext, CredentialAccess, Logger, MountControl, Setting, SettingsTab, StyledCell, Subcommand, UiCalls, UiElement} from '../../../src/api.js';
 import {accountOf, runGit, unuseAccount, useAccount, type Git} from './git.js';
 import {createGrants, type Grants} from './grants.js';
 import {DEFAULT_KIND, fieldStatus, missingOf, SSH_KEY, type Kind, type Kinds} from './kinds.js';
 import {inventory, reset, rotate} from './migrate.js';
-import {checkName, type Account, type Store} from './store.js';
+import {checkFields, checkName, type Account, type Store} from './store.js';
 import {printStyled, span, table} from './kit.js';
 
 export type Deps = {
@@ -16,7 +17,27 @@ export type Deps = {
 	onSecretsChanged?: () => void;
 	git?: Git;
 	sshAs?: string;
+	/** Set in yena's service: the wizard's calls from a yena app (`registerUi`). */
+	registerUi?: (calls: UiCalls) => void;
 };
+
+/** What the wizard in a yena app sends to create an account: checked here (and by the store) before it is made. */
+export function readWizardAdd(v: unknown): {form: string; name: string; kind: string; fields: Record<string, string>; ssh: boolean} {
+	const bad = (what: string): never => {
+		throw new Error(`Invalid account form: ${what}`);
+	};
+	const r = (typeof v === 'object' && v !== null ? v : bad('add')) as Record<string, unknown>;
+	const text = (x: unknown, what: string, max = 1024): string => (typeof x === 'string' && x.length <= max ? x : bad(what));
+	const raw = (typeof r['fields'] === 'object' && r['fields'] !== null && !Array.isArray(r['fields']) ? r['fields'] : bad('fields')) as Record<string, unknown>;
+	if (Object.keys(raw).length > 32) bad('fields');
+	return {
+		form: text(r['form'], 'form', 64),
+		name: text(r['name'], 'name', 64),
+		kind: text(r['kind'], 'kind', 64),
+		fields: Object.fromEntries(Object.entries(raw).map(([k, x]) => [text(k, 'field', 64), text(x, 'field')])),
+		ssh: typeof r['ssh'] === 'boolean' ? r['ssh'] : bad('ssh'),
+	};
+}
 
 const NAME = {name: 'name', description: 'The account'};
 const MODULE = {name: 'module', description: 'An installed module'};
@@ -263,6 +284,53 @@ export function createCommand(deps: Deps): Command {
 		return kind ? missingOf(kind, a, await store.secretNames(a.name)) : [];
 	};
 
+	// Wizards open in a yena app, by token: the account is made here; its secrets are asked after, in the run's dialog.
+	const forms = new Map<string, (a: {name: string; kind: string; fields: Record<string, string>; ssh: boolean}) => Promise<Account>>();
+	deps.registerUi?.({
+		add: async arg => {
+			const {form, ...a} = readWizardAdd(arg);
+			const add = forms.get(form);
+			if (!add) throw new Error('This form is closed; open it again');
+			return add(a);
+		},
+	});
+
+	const newInApp = async (ctx: CommandContext): Promise<void> => {
+		const assistant = byAssistant(ctx);
+		const all = kinds.listSync().filter(k => !k.moduleOnly && !(assistant && k.userOnly));
+		let created: {kind: Kind; account: Account} | undefined;
+		const form = randomUUID();
+		forms.set(form, async a => {
+			if (created) throw new Error('The account is already made');
+			const kind = all.find(k => k.name === a.kind);
+			if (!kind) throw new Error(`Unknown kind "${a.kind.slice(0, 32)}"`);
+			const account = await store.add({name: checkName(a.name), kind, fields: checkFields(kind, a.fields), ssh: a.ssh && kind.ssh});
+			created = {kind, account};
+			return account;
+		});
+		try {
+			const taken = (await store.list()).map(a => a.name);
+			await ctx.view!({kind: 'module', data: {module: 'account', view: 'wizard', props: {form, kinds: all, taken, ...(assistant && {assistant: true})}}});
+		} finally {
+			forms.delete(form);
+		}
+		if (!created) return ctx.print('No account created.');
+		const {kind, account} = created;
+		const saved: string[] = [];
+		for (const field of kind.fields.filter(f => f.secret && f.writer !== 'module')) {
+			const done = await enterSecret(ctx, `${field.key} for ${account.name} (empty skips it)`, value =>
+				store.setSecret(account.name, field.key, value).then(() => deps.onSecretsChanged?.()),
+			);
+			if (done) saved.push(field.key);
+		}
+		const lines = [`Account "${account.name}" (${kind.name}) created`];
+		if (saved.length > 0) lines.push(`  Secrets saved: ${saved.join(', ')}`);
+		if (account.publicKey) lines.push(`  Add this public key on GitHub${account.fields['login'] ? ` (signed in as ${account.fields['login']})` : ''}: https://github.com/settings/ssh/new`, `  ${account.publicKey}`);
+		const missing = missingOf(kind, account, saved);
+		if (missing.length > 0) lines.push(`  Still needed: ${missing.join(', ')} (account secret ${account.name} <field>)`);
+		for (const l of lines) ctx.print(l);
+	};
+
 	let wizard: typeof import('./ui/add-wizard.js') | undefined;
 	const loadWizard = async () => (wizard ??= await import('./ui/add-wizard.js'));
 	const wizardDeps = {store, kinds, ...(deps.onSecretsChanged && {onSecretsChanged: deps.onSecretsChanged})};
@@ -390,6 +458,7 @@ export function createCommand(deps: Deps): Command {
 		run: async ([sub, ...args], ctx) => {
 			switch (sub) {
 				case 'new': {
+					if (!ctx.mount && ctx.view) return newInApp(ctx);
 					if (!ctx.mount || ctx.headless) throw new Error('"account new" needs the app (./yena); from a terminal use: account add <name> [--<field> <value>]…');
 					await loadWizard();
 					await ctx.mount(control => openWizard(control, {assistant: byAssistant(ctx)}), {target: 'panel'});

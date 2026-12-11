@@ -67,7 +67,7 @@ export function createPlugin(opts: {agents?: boolean} = {}): ModulePlugin {
 		}
 		host.registerGitSsh?.(gitSshResolver(name => store.get(name), host.dataDir));
 		host.registerCredentialProvider?.(createProvider({store, kinds, grants, log, onSecretsChanged: refresh}));
-		return [createCommand({dataDir: host.dataDir, store, kinds, grants, log, onSecretsChanged: refresh, ...(host.build && {build: host.build})})];
+		return [createCommand({dataDir: host.dataDir, store, kinds, grants, log, onSecretsChanged: refresh, ...(host.build && {build: host.build}), ...(host.registerUi && {registerUi: host.registerUi})})];
 	};
 }
 

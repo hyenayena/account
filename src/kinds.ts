@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {missingOf, SSH_KEY} from './fields.js';
 
 export type SecretCheck = 'anthropic-key' | 'xai-key' | 'gemini-key' | 'doer-pairing-code' | 'doer-peer' | 'x25519-private' | 'pin-key';
 // writer 'module': the field is written by the module that owns the kind, never typed in by the user.
@@ -10,7 +11,7 @@ export type Kind = {name: string; fields: Field[]; ssh: boolean; oneOf: string[]
 
 export const KIND_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 export const FIELD_KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
-export const SSH_KEY = 'ssh';
+export {missingOf, SSH_KEY};
 export const KINDS_FILE = 'kinds.json';
 const MAX_FIELDS = 20;
 const MAX_GROUPS = 10;
@@ -114,11 +115,6 @@ export function parseGroup(spec: string, fields: Field[], ssh: boolean): string[
 	return keys;
 }
 
-export function missingOf(kind: Kind, account: {fields: Record<string, string>; publicKey?: string}, secrets: string[]): string[] {
-	const has = (key: string) =>
-		key === SSH_KEY ? account.publicKey !== undefined : account.fields[key] !== undefined || secrets.includes(key);
-	return [...kind.fields.filter(f => f.required && !has(f.key)).map(f => f.key), ...kind.oneOf.filter(g => !g.some(has)).map(g => g.join('|'))];
-}
 
 export type FieldStatus = {key: string; secret: boolean; required: boolean; set: boolean};
 

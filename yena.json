@@ -1,15 +1,16 @@
 {
 	"name": "account",
-	"version": "0.9.5",
+	"version": "0.9.6",
 	"category": "storage",
 	"description": "Accounts for services (GitHub built in, your own kinds of credentials) that the assistant and other modules use without seeing their secrets",
 	"runtime": "node",
 	"entry": "src/index.ts",
+	"ui": "src/ui/app.tsx",
 	"export": {"deny": ["**"]},
 	"dependencies": {
 		"core": {
 			"source": "core",
-			"version": "^0.23.0"
+			"version": "^0.23.35"
 		}
 	}
 }
