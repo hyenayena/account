@@ -91,7 +91,7 @@ test('setFields merges public fields; a second account with the same name is ref
 test('disable, enable and remove; remove takes the secrets and the key along', async () => {
 	const store = createStore(await tmp());
 	await store.add({name: 'yena', kind: github});
-	await store.setSecret('yena', 'token', 'ghp_abcdef');
+	await store.setSecret('yena', 'token', 'ghp_' + 'abcdef'.repeat(6));
 	await store.setDisabled('yena', true);
 	assert.equal((await store.get('yena')).disabled, true);
 	await stat(path.join(store.dirs.keys, 'yena.disabled'));

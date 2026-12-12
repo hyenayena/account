@@ -14,7 +14,7 @@ test('github is built in: login, email, a secret token, an SSH key, and one of k
 		fields: [
 			{key: 'login', secret: false, required: false},
 			{key: 'email', secret: false, required: false},
-			{key: 'token', secret: true, required: false},
+			{key: 'token', secret: true, required: false, check: 'github-token'},
 		],
 		ssh: true,
 		oneOf: [['ssh', 'token']],

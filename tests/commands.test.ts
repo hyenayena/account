@@ -127,7 +127,7 @@ test('a github account without SSH needs its token; with a key it is complete', 
 	assert.equal(added.at(-1), '  Still needed: ssh|token');
 	assert.deepEqual(await run(command, 'list'), ['api  github  incomplete: ssh|token  login=yena-bot']);
 	assert.equal((await run(command, 'show api')).find(l => l.startsWith('  SSH key')), '  SSH key: none');
-	await run(command, 'secret api token', {mount: typing('ghp_token_value').mount});
+	await run(command, 'secret api token', {mount: typing('ghp_' + 't0kenValue'.repeat(4)).mount});
 	assert.deepEqual(await run(command, 'list'), ['api  github  login=yena-bot']);
 	await run(command, 'add pusher');
 	assert.match((await run(command, 'list'))[1]!, /^pusher {2}github$/);
@@ -137,7 +137,7 @@ test('fields: every field of the kind, filled in or empty, never a value', async
 	const command = await load(await tmp());
 	await run(command, 'add api --no-ssh --login yena-bot');
 	assert.deepEqual(await run(command, 'fields api'), ['api · github', '  ✓ login', '  ✗ email', '  ✗ token (secret)', '  ✗ SSH key', '  Missing: ssh|token']);
-	await run(command, 'secret api token', {mount: typing('ghp_token_value').mount});
+	await run(command, 'secret api token', {mount: typing('ghp_' + 't0kenValue'.repeat(4)).mount});
 	const shown = await run(command, 'fields api');
 	assert.deepEqual(shown.slice(3), ['  ✓ token (secret)', '  ✗ SSH key', '  Complete']);
 	assert.ok(!shown.join('\n').includes('ghp_') && !shown.join('\n').includes('yena-bot'));
@@ -307,9 +307,9 @@ test('grants: listed per declaring module; grant and revoke change them; assista
 	await assert.rejects(run(command, 'grant core'), {message: 'core declares no credentials in its yena.json'});
 	await assert.rejects(run(command, 'grant claude stripe'), /claude did not declare credentials of kind "stripe" in yena.json/);
 	await assert.rejects(run(command, 'grant'), /Specify the module/);
-	assert.deepEqual(await run(command, 'grant claude github'), ['✓ claude may now use: github (read)']);
-	assert.deepEqual(await run(command, 'grant claude'), ['✓ claude may now use: anthropic-key (write), github (read)']);
-	assert.deepEqual(await run(command, 'grants'), ['claude  anthropic-key  declared write  granted write', 'claude  github  declared read  granted read']);
+	assert.deepEqual(await run(command, 'grant claude github'), ['✓ claude may now use: github (read, every account)']);
+	assert.deepEqual(await run(command, 'grant claude'), ['✓ claude may now use: anthropic-key (write, every account), github (read, every account)']);
+	assert.deepEqual(await run(command, 'grants'), ['claude  anthropic-key  declared write  granted write  every account', 'claude  github  declared read  granted read  every account']);
 	const me = {module: 'claude', declared: build.modules[1]!.credentials!};
 	assert.deepEqual((await c.provider().list(undefined, me)).length, 0);
 	assert.deepEqual(await run(command, 'revoke claude anthropic-key'), ['✓ claude: anthropic-key revoked']);
@@ -317,6 +317,35 @@ test('grants: listed per declaring module; grant and revoke change them; assista
 	assert.deepEqual(await run(command, 'revoke claude'), ['✓ claude: github revoked']);
 	assert.deepEqual(await run(command, 'revoke claude'), ['claude had no such grants']);
 	assert.deepEqual(await run(await load(await tmp()), 'grants'), ['This yena does not tell which modules declare credentials (an older host)']);
+});
+
+test('grant --account: the module sees and reads only the named accounts; a removed account leaves the grant', async () => {
+	const c = capture();
+	const dir = await tmp();
+	const command = await load(dir, c.host);
+	const store = createStore(dir);
+	const gh = BUILTIN_KINDS.find(k => k.name === 'github')!;
+	await store.add({name: 'work', kind: gh, ssh: false});
+	await store.setSecret('work', 'token', 'ghp_' + 'w'.repeat(36));
+	await store.add({name: 'home', kind: gh, ssh: false});
+	await store.setSecret('home', 'token', 'ghp_' + 'h'.repeat(36));
+	await assert.rejects(run(command, 'grant claude github --account'), /--account needs an account name/);
+	await assert.rejects(run(command, 'grant claude github --account ghost'), /does not exist/);
+	await assert.rejects(run(command, 'grant claude --account work'), /--account names no account of kind anthropic-key/);
+	await assert.rejects(run(command, 'grant claude github --bogus'), /Unknown option "--bogus"/);
+	assert.deepEqual(await run(command, 'grant claude github --account work'), ['✓ claude may now use: github (read, only work)']);
+	assert.deepEqual(await run(command, 'grants'), ['claude  anthropic-key  declared write  not granted', 'claude  github  declared read  granted read  only work']);
+	const me = {module: 'claude', declared: build.modules[1]!.credentials!};
+	assert.deepEqual((await c.provider().list('github', me)).map(a => a.name), ['work']);
+	assert.equal(await c.provider().read('work', 'token', me), 'ghp_' + 'w'.repeat(36));
+	await assert.rejects(c.provider().read('home', 'token', me), {code: 'CREDENTIAL_ACCESS', message: /may not use account "home"/});
+	assert.deepEqual(await run(command, 'remove work'), ['✓ Account "work" deleted with its secrets and key']);
+	assert.deepEqual(await run(command, 'grants'), ['claude  anthropic-key  declared write  not granted', 'claude  github  declared read  granted read  no account']);
+	await store.add({name: 'work', kind: gh, ssh: false});
+	await store.setSecret('work', 'token', 'ghp_' + 'n'.repeat(36));
+	await assert.rejects(c.provider().read('work', 'token', me), {code: 'CREDENTIAL_ACCESS'}, 'a new account of the old name is not let in');
+	assert.deepEqual(await run(command, 'grant claude github'), ['✓ claude may now use: github (read, every account)']);
+	assert.deepEqual((await c.provider().list('github', me)).map(a => a.name).sort(), ['home', 'work']);
 });
 
 test('grants of modules that are no longer installed are pruned at load', async () => {

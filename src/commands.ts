@@ -142,10 +142,15 @@ const subcommands: Subcommand[] = [
 	},
 	{
 		name: 'grant',
-		usage: 'account grant <module> [kind]…',
+		usage: 'account grant <module> [kind]… [--account <name>]…',
 		description: 'Let a module use the credentials it declares',
 		args: [MODULE, {name: 'kind', description: 'A declared kind (default: every declared kind)'}],
-		notes: ['The module gets the access its yena.json declares: read, or write (also create and remove)', 'Only you can run it, never an assistant'],
+		options: [{name: '--account', value: '<name>', description: 'Only this account of the kinds (repeat for more; default: all of them)', repeatable: true}],
+		notes: [
+			'The module gets the access its yena.json declares: read, or write (also create and remove)',
+			'With --account the module sees and uses only those accounts; a grant without it covers every account of the kinds',
+			'Only you can run it, never an assistant',
+		],
 		agent: 'deny',
 	},
 	{
@@ -347,16 +352,22 @@ export function createCommand(deps: Deps): Command {
 		const modules = declarers();
 		if (modules.length === 0) return ctx.print('No installed module declares credentials');
 		const given = await grants.all();
+		const scopes = await grants.scopes();
 		const rows: StyledCell[][] = [];
 		for (const m of modules) {
 			for (const [kind, declared] of Object.entries(m.credentials ?? {})) {
 				const granted = given[m.name]?.[kind];
 				const effective: CredentialAccess | undefined = granted === undefined ? undefined : declared === 'read' ? 'read' : granted;
+				const names = scopes[m.name]?.[kind];
+				const reach: StyledCell[] = !effective
+					? []
+					: [names === undefined ? span('every account', {tone: 'muted'}) : names.length === 0 ? span('no account', {tone: 'warn'}) : `only ${names.join(', ')}`];
 				rows.push([
 					span(m.name, {bold: true}),
 					kind,
 					span(`declared ${declared}`, {tone: 'muted'}),
 					effective ? span(`granted ${effective}`, {tone: 'ok'}) : span('not granted', {tone: 'warn'}),
+					...reach,
 				]);
 			}
 		}
@@ -365,7 +376,18 @@ export function createCommand(deps: Deps): Command {
 
 	async function changeGrants(sub: 'grant' | 'revoke', args: string[], ctx: CommandContext): Promise<void> {
 		if (byAssistant(ctx)) throw new Error(`"account ${sub}" is only for you to run in the console, never for an assistant`);
-		const [module, ...kindArgs] = args;
+		const positional: string[] = [];
+		const named: string[] = [];
+		for (let i = 0; i < args.length; i++) {
+			const a = args[i]!;
+			if (a === '--account' && sub === 'grant') {
+				const n = args[++i];
+				if (n === undefined) throw new Error('--account needs an account name');
+				named.push(checkName(n));
+			} else if (a.startsWith('-')) throw new Error(`Unknown option "${clip(a)}". See: account ${sub} help`);
+			else positional.push(a);
+		}
+		const [module, ...kindArgs] = positional;
 		if (!module) throw new Error(`Specify the module. Usage: account ${sub} <module> [kind]…`);
 		if (sub === 'revoke') {
 			const removed = await grants.revoke(module, kindArgs.length > 0 ? kindArgs : undefined);
@@ -384,9 +406,20 @@ export function createCommand(deps: Deps): Command {
 			if (!access) throw new Error(`${installed.name} did not declare credentials of kind "${clip(kind)}" in yena.json (declared: ${Object.keys(declared).join(', ')})`);
 			allow[kind] = access;
 		}
-		await grants.allow(installed.name, allow);
-		log.info('credential grants given', {kinds: Object.keys(allow).length});
-		ctx.print(`✓ ${installed.name} may now use: ${Object.entries(allow).map(([k, a]) => `${k} (${a})`).join(', ')}`);
+		const scope: Record<string, string[]> = {};
+		for (const name of [...new Set(named)]) {
+			const a = await store.get(name);
+			if (!(a.kind in allow)) throw new Error(`Account "${name}" is of kind "${a.kind}", which this grant does not give (${Object.keys(allow).join(', ')})`);
+			(scope[a.kind] ??= []).push(a.name);
+		}
+		if (named.length > 0) {
+			const uncovered = Object.keys(allow).filter(k => !scope[k]);
+			if (uncovered.length > 0) throw new Error(`--account names no account of kind ${uncovered.join(', ')}; grant those kinds separately, or name their accounts too`);
+		}
+		await grants.allow(installed.name, allow, scope);
+		log.info('credential grants given', {kinds: Object.keys(allow).length, scoped: Object.keys(scope).length});
+		const which = (k: string) => (scope[k] ? `only ${scope[k].join(', ')}` : 'every account');
+		ctx.print(`✓ ${installed.name} may now use: ${Object.entries(allow).map(([k, a]) => `${k} (${a}, ${which(k)})`).join(', ')}`);
 	}
 
 	async function vaultCommand(args: string[], ctx: CommandContext): Promise<void> {

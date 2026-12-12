@@ -3,7 +3,7 @@ import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {missingOf, SSH_KEY} from './fields.js';
 
-export type SecretCheck = 'anthropic-key' | 'xai-key' | 'gemini-key' | 'doer-pairing-code' | 'doer-peer' | 'x25519-private' | 'pin-key';
+export type SecretCheck = 'github-token' | 'anthropic-key' | 'xai-key' | 'gemini-key' | 'doer-pairing-code' | 'doer-peer' | 'x25519-private' | 'pin-key';
 // writer 'module': the field is written by the module that owns the kind, never typed in by the user.
 export type Field = {key: string; secret: boolean; required: boolean; check?: SecretCheck; writer?: 'module'};
 // userOnly: an assistant run never changes such accounts; moduleOnly: only a module creates them (built-in kinds only).
@@ -22,7 +22,7 @@ export const BUILTIN_KINDS: Kind[] = [
 		fields: [
 			{key: 'login', secret: false, required: false},
 			{key: 'email', secret: false, required: false},
-			{key: 'token', secret: true, required: false},
+			{key: 'token', secret: true, required: false, check: 'github-token'},
 		],
 		ssh: true,
 		oneOf: [[SSH_KEY, 'token']],

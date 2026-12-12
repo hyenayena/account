@@ -3,7 +3,7 @@ import type {Logger, ModulePlugin} from '../../../src/api.js';
 import {agentDirFor, createAgents, type Agents} from './agent.js';
 import {createCommand} from './commands.js';
 import {gitSshResolver} from './git.js';
-import {createGrants} from './grants.js';
+import {createGrants, type Grants} from './grants.js';
 import {createKinds} from './kinds.js';
 import {noopLog} from './log.js';
 import {inventory, migrate} from './migrate.js';
@@ -40,6 +40,17 @@ function withAgents(store: Store, agents: Agents, log: Logger): Store {
 	return {...store, add: after(store.add), setDisabled: after(store.setDisabled), remove: after(store.remove)};
 }
 
+// Every way an account goes (command, settings, a module) also takes its name out of the grants' account lists.
+export function forgettingGrants(store: Store, grants: Grants, log: Logger): Store {
+	return {
+		...store,
+		remove: async (name: string) => {
+			await store.remove(name);
+			await grants.forgetAccount(name).catch(error => log.warn('grants still name a removed account', {err: error}));
+		},
+	};
+}
+
 export function createPlugin(opts: {agents?: boolean} = {}): ModulePlugin {
 	return async host => {
 		const log = host.log ?? noopLog;
@@ -51,10 +62,11 @@ export function createPlugin(opts: {agents?: boolean} = {}): ModulePlugin {
 		await retireKinds({store: raw, grants, dataDir: host.dataDir, log});
 		const left = await inventory(raw).catch(() => undefined);
 		if (left && left.plaintext > 0) log.warn('vault has unencrypted entries', {count: left.plaintext});
-		const store =
+		const agented =
 			opts.agents === false
 				? raw
 				: withAgents(raw, createAgents({dir: agentDirFor(host.dataDir), configFile: path.join(host.dataDir, 'ssh_config'), privateKey: name => raw.privateKey(name)}), log);
+		const store = forgettingGrants(agented, grants, log);
 		const refresh = () =>
 			void store.allSecretValues().then(
 				values => (redactSecrets = redactValues(values)),

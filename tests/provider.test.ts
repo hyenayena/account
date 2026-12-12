@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {rm, stat, symlink, writeFile} from 'node:fs/promises';
+import {readFile, rm, stat, symlink, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {test} from 'node:test';
 import type {CredentialAccess, CredentialCaller, Logger} from '../../../src/api.js';
@@ -201,4 +201,51 @@ test('the pin module creates pin accounts and writes their checked key', async (
 	await assert.rejects(provider.write('pin-desk', 'key', 'nope', me), /Not a pin key/);
 	await provider.write('pin-desk', 'key', 'ab'.repeat(32), me);
 	assert.equal(await provider.read('pin-desk', 'key', me), 'ab'.repeat(32));
+});
+
+test('a grant limited to accounts: list, read, write, remove and create keep to them', async () => {
+	const {provider, grants, raw} = await setup();
+	await raw.add({name: 'gh2', kind: kind('github'), ssh: false});
+	await raw.setSecret('gh2', 'token', 'ghp_' + 'z'.repeat(36));
+	await grants.allow('claude', {github: 'write', 'anthropic-key': 'read'}, {github: ['gh2']});
+	const me = caller({github: 'write', 'anthropic-key': 'read'});
+	assert.deepEqual((await provider.list('github', me)).map(a => a.name), ['gh2']);
+	assert.deepEqual((await provider.list(undefined, me)).map(a => a.name), ['key1', 'key2', 'gh2'], 'an unscoped kind still shows every account');
+	assert.equal(await provider.read('gh2', 'token', me), 'ghp_' + 'z'.repeat(36));
+	const outside = {code: 'CREDENTIAL_ACCESS', message: /^claude may not use account "gh" \(its grant for kind "github" names other accounts\)\. .*account grant claude github --account gh$/};
+	await assert.rejects(provider.read('gh', 'token', me), outside);
+	await assert.rejects(provider.write('gh', 'token', 'ghp_' + 'y'.repeat(36), me), outside);
+	await assert.rejects(provider.remove('gh', me), outside);
+	assert.equal(await raw.secret('gh', 'token'), 'ghp_' + 'g'.repeat(36), 'nothing changed outside the scope');
+	assert.equal(await provider.read('key1', 'key', me), KEY);
+});
+
+test('the grants file: v1 without scopes, v2 with them; scopes go with their grant; a bad scope means no grants', async () => {
+	const {provider, grants} = await setup();
+	await grants.allow('claude', {github: 'read'});
+	assert.equal(JSON.parse(await readFile(grants.file, 'utf8')).v, 1);
+	await grants.allow('claude', {github: 'read'}, {github: ['gh']});
+	const v2 = JSON.parse(await readFile(grants.file, 'utf8'));
+	assert.deepEqual(v2, {v: 2, grants: {claude: {github: 'read'}}, accounts: {claude: {github: ['gh']}}});
+	await grants.allow('claude', {github: 'read'});
+	assert.equal(await grants.accountsOf('claude', 'github'), undefined, 'a grant without accounts covers every account again');
+	await grants.allow('claude', {github: 'read'}, {github: ['gh']});
+	await grants.revoke('claude', ['github']);
+	await grants.allow('claude', {github: 'read'});
+	assert.equal(await grants.accountsOf('claude', 'github'), undefined, 'a revoke drops the scope');
+	await assert.rejects(grants.allow('claude', {github: 'read'}, {'anthropic-key': ['key1']}), /not being granted/);
+	await assert.rejects(grants.allow('claude', {github: 'read'}, {github: []}), /Name 1 to 50 accounts/);
+	await assert.rejects(grants.allow('claude', {github: 'read'}, {github: ['../x']}), /Invalid account name/);
+	await writeFile(grants.file, JSON.stringify({v: 2, grants: {claude: {github: 'read'}}, accounts: {claude: {github: 'gh'}}}));
+	await assert.rejects(provider.read('gh', 'token', caller({github: 'read'})), {code: 'CREDENTIAL_ACCESS'});
+	await writeFile(grants.file, JSON.stringify({v: 3, grants: {claude: {github: 'read'}}}));
+	await assert.rejects(provider.read('gh', 'token', caller({github: 'read'})), {code: 'CREDENTIAL_ACCESS'});
+});
+
+test('a scoped module cannot make an account outside its list', async () => {
+	const {provider, grants} = await setup();
+	await grants.allow('pin', {pin: 'write'}, {pin: ['pin-desk']});
+	const me = caller({pin: 'write'}, 'pin');
+	await provider.create({name: 'pin-desk', kind: 'pin'}, me);
+	await assert.rejects(provider.create({name: 'pin-other', kind: 'pin'}, me), {code: 'CREDENTIAL_ACCESS', message: /may not make account "pin-other"/});
 });

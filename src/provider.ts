@@ -38,6 +38,13 @@ export function createProvider(deps: {store: Store; kinds: Kinds; grants: Grants
 		}
 	}
 
+	async function requireAccount(caller: CredentialCaller, a: Account): Promise<void> {
+		const allowed = await grants.accountsOf(caller.module, a.kind);
+		if (allowed !== undefined && !allowed.includes(a.name)) {
+			throw new Denied(`${caller.module} may not use account "${a.name}" (its grant for kind "${a.kind}" names other accounts). ${hint(caller.module)} ${a.kind} --account ${a.name}`);
+		}
+	}
+
 	async function requireAny(caller: CredentialCaller, need: CredentialAccess): Promise<void> {
 		const declared = Object.keys(caller.declared);
 		if (declared.length === 0) throw new Undeclared(`${caller.module} did not declare any credentials in yena.json`);
@@ -109,7 +116,13 @@ export function createProvider(deps: {store: Store; kinds: Kinds; grants: Grants
 				else await requireAny(caller, 'read');
 				const readable = new Set<string>();
 				for (const k of Object.keys(caller.declared)) if (rank(await accessTo(caller, k)) >= 1) readable.add(k);
-				const accounts = (await store.list()).filter(a => (kind === undefined ? readable.has(a.kind) : a.kind === kind));
+				const scopes = new Map<string, string[] | undefined>();
+				for (const k of readable) scopes.set(k, await grants.accountsOf(caller.module, k));
+				const inScope = (a: Account) => {
+					const names = scopes.get(a.kind);
+					return names === undefined || names.includes(a.name);
+				};
+				const accounts = (await store.list()).filter(a => (kind === undefined ? readable.has(a.kind) : a.kind === kind) && inScope(a));
 				return Promise.all(accounts.map(info));
 			}),
 
@@ -120,6 +133,7 @@ export function createProvider(deps: {store: Store; kinds: Kinds; grants: Grants
 				const a = await account(name);
 				meta.kind = a.kind;
 				await require(caller, a.kind, 'read');
+				await requireAccount(caller, a);
 				await secretField(a, field);
 				return store.secret(a.name, field);
 			});
@@ -132,6 +146,7 @@ export function createProvider(deps: {store: Store; kinds: Kinds; grants: Grants
 				const a = await account(name);
 				meta.kind = a.kind;
 				await require(caller, a.kind, 'write');
+				await requireAccount(caller, a);
 				await secretField(a, field);
 				await store.setSecret(a.name, field, value);
 				deps.onSecretsChanged?.();
@@ -141,6 +156,10 @@ export function createProvider(deps: {store: Store; kinds: Kinds; grants: Grants
 		create: (input, caller) =>
 			audited(caller, 'create', {kind: input.kind, account: input.name}, async () => {
 				await require(caller, input.kind, 'write');
+				const allowed = await grants.accountsOf(caller.module, input.kind);
+				if (allowed !== undefined && !allowed.includes(input.name)) {
+					throw new Denied(`${caller.module} may not make account "${input.name.slice(0, 40)}" (its grant for kind "${input.kind.slice(0, 40)}" names other accounts)`);
+				}
 				const kind = await kinds.get(input.kind);
 				if (kind.userOnly && !kind.moduleOnly) throw new Error(`Accounts of kind "${kind.name}" are added by the user`);
 				if (kind.ssh) throw new Error(`Accounts of kind "${kind.name}" are made by the user (account add), not by a module`);
@@ -154,6 +173,7 @@ export function createProvider(deps: {store: Store; kinds: Kinds; grants: Grants
 				const a = await account(name);
 				meta.kind = a.kind;
 				await require(caller, a.kind, 'write');
+				await requireAccount(caller, a);
 				await store.remove(a.name);
 				deps.onSecretsChanged?.();
 			});

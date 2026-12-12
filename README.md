@@ -9,7 +9,7 @@ Every account has a kind: the service it is for and the fields it holds. A field
 Fields are optional unless marked required (`!`). A kind may also have one-of groups: at least one member of each must be set (`ssh` in a group stands for the account's SSH key). An account that lacks something is still saved (secrets come after `add`), and is shown as `incomplete: …` in the State column of `account list` until it is filled in.
 
 Built in:
-- `github`: `login`, `email`, `token` (secret), an SSH key generated with the account unless `--no-ssh`, and the group `ssh | token` (a key for git, a token for the API; either is enough). It is the default kind.
+- `github`: `login`, `email`, `token` (secret, checked to look like a GitHub token: `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_`), an SSH key generated with the account unless `--no-ssh`, and the group `ssh | token` (a key for git, a token for the API; either is enough). It is the default kind.
 - `anthropic-key`: `key` (secret, required): an Anthropic API key, checked to look like `sk-ant-…` (a subscription token, `sk-ant-oat…`, is refused).
 - `xai-key`: `key` (secret, required): an xAI API key for the grok module, checked to look like `xai-…`.
 - `gemini-key`: `key` (secret, required): a Gemini API key (Google AI Studio) for the gemini module, checked to look like `AIza…`.
@@ -39,8 +39,8 @@ Checks exist only on built-in kinds; the kinds file cannot set them or shadow a 
 | `account use <name> [dir]`, `unuse [dir]`, `which [dir]` | confirm / confirm / safe | Make git in a repository push, pull and commit as the account (`core.sshCommand` through `bin/ssh-as`, `user.name`, `user.email`, `yena.account`), undo it, or show it |
 | `account disable|enable <name>` | confirm | A disabled account gives no secrets to modules and fails in every repository that uses it |
 | `account remove <name>` (`rm`) | confirm | Deletes the account with its secrets and key |
-| `account grants` | safe | A table with a row per kind that every installed module declaring credentials declares: module, kind, `declared …`, then `granted …` or `not granted` (in warn) |
-| `account grant <module> [kind]…` | deny | Gives the module the access its `yena.json` declares, for the given kinds (none: all declared); refuses modules that are not installed and kinds they did not declare |
+| `account grants` | safe | A table with a row per kind that every installed module declaring credentials declares: module, kind, `declared …`, then `granted …` with `every account`, `only <names>` or `no account` (in warn), or `not granted` (in warn) |
+| `account grant <module> [kind]… [--account <name>]…` | deny | Gives the module the access its `yena.json` declares, for the given kinds (none: all declared); with `--account`, only those accounts of the kinds (every kind granted must get one). Refuses modules that are not installed, kinds they did not declare and accounts of other kinds |
 | `account revoke <module> [kind]…` | deny | Takes the grants away (none: all of them) |
 | `account vault status` | safe | A key/value table: `Vault key` (present with its id, not made yet, or missing or unusable), `Encrypted`, and `Not encrypted yet` / `Cannot be decrypted` when any |
 | `account vault rotate` | deny | A new key; everything re-encrypted and verified; the old key dropped only when all succeeded (run again to resume) |
@@ -71,7 +71,8 @@ The public entry (`src/public.ts`, through your adapter `src/deps/account.ts`, w
 ## Grants
 
 The user decides which module may use which kinds; account keeps that decision, applies it and logs every use. The host only binds identity: each call to the provider carries the calling module's name and its `yena.json` declaration.
-- Effective access to a kind = the lower of what the module declares and what was granted. An undeclared kind is refused (`<module> did not declare credentials of kind "<kind>" in yena.json`) even when the grants file names it; no access, or read-only access for a change, is refused with `CREDENTIAL_ACCESS`. `list` returns only kinds the caller may read; for `read`, `write` and `remove` the kind comes from the stored account. A caller that may not use any kind at all is refused before the store is read.
+- Effective access to a kind = the lower of what the module declares and what was granted.
+- **Accounts of a grant** (0.10.0): `account grant <module> <kind> --account <name>…` limits the module to those accounts of the kind. `list` leaves the others out; `read`, `write` and `remove` of another account are refused with `CREDENTIAL_ACCESS` (`<module> may not use account "<name>" (its grant for kind "<kind>" names other accounts)`), and so is `create` of an account not named. A grant of the kind without `--account` covers every account again; `revoke` drops the list with the grant. When an account is removed (command, settings or a module), its name leaves every list, so a new account of the same name is not let in by an old grant (a list can become empty: `no account`). An undeclared kind is refused (`<module> did not declare credentials of kind "<kind>" in yena.json`) even when the grants file names it; no access, or read-only access for a change, is refused with `CREDENTIAL_ACCESS`. `list` returns only kinds the caller may read; for `read`, `write` and `remove` the kind comes from the stored account. A caller that may not use any kind at all is refused before the store is read.
 - The grants live in `grants.json` (0600, written atomically, never through a symlink, at most 64 KiB, re-read when it changes). A file that cannot be read or parsed counts as no grants (one warning). At load the grants of modules that are no longer installed are dropped.
 - Audit record per call: `credential access` `{module, op, kind?, account?, outcome: ok|denied|missing|error, errClass?}`; never values or lengths.
 - Honest scope: in one process this is a guard and an audit point, not a hard boundary; the boundary against the model is the chat's policy and sandbox.
@@ -110,7 +111,7 @@ Under `<YENA_DATA>/account` (dir 0700; files 0600, written atomically through an
 - `retired.json` (0600): `{v: 1, at, logins, tokens}`, the counts of the subscription logins and tokens removed by the retirement of their kinds (added to on each removal; no names, no values). Written only when something was removed.
 - `keys/` (0700): `<name>.enc` (encrypted private key), `<name>.pub` (public key, 0644), `<name>.disabled` (marker `ssh-as` checks).
 - `vault/` (0700): `key` (0600: `{v: 1, current, keys: [{kid, key}]}`; two keys only during a rotation), `migrate.lock` while migrating, `key.unusable` after a reset moved an unusable key aside.
-- `grants.json`: `{v: 1, grants: {module: {kind: 'read'|'write'}}}`.
+- `grants.json`: `{v: 1, grants: {module: {kind: 'read'|'write'}}}`, or `{v: 2, grants: …, accounts: {module: {kind: [account…]}}}` when any grant names accounts (at most 50 per kind). An older account module refuses v2 and so falls back to no grants, never to every account.
 - `disabled/<name>`: marker of a disabled account.
 - `ssh_config` (0644): rewritten after every agent sync; included by the image's ssh config.
 

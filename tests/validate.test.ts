@@ -19,6 +19,14 @@ function refused(k: string, field: string, value: string, message: RegExp) {
 	);
 }
 
+test('github token: classic, OAuth and fine-grained shapes; anything else is refused without echo', () => {
+	const gh = kind('github');
+	for (const ok of ['ghp_' + 'a'.repeat(36), 'gho_' + 'B1'.repeat(18), 'github_pat_' + '11AB_cd'.repeat(12)]) assert.doesNotThrow(() => checkSecret(gh, 'token', ok));
+	for (const bad of ['ghp_short', 'not-a-token-at-all-really', 'ghp_' + 'a'.repeat(36) + ' x', 'Bearer ghp_' + 'a'.repeat(36)]) {
+		assert.throws(() => checkSecret(gh, 'token', bad), (e: Error) => e.message === 'Not a GitHub token (ghp_…, github_pat_…)' && !e.message.includes(bad));
+	}
+});
+
 test('anthropic-key: sk-ant- but not a subscription token', () => {
 	checkSecret(kind('anthropic-key'), 'key', fakeKey);
 	refused('anthropic-key', 'key', fakeToken, /^Not an Anthropic API key \(sk-ant-…\)$/);

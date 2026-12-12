@@ -4,6 +4,8 @@ export const MAX_SECRET = 8192;
 const MIN_LEAF = 16;
 const MAX_DEPTH = 8;
 
+// Classic (ghp_), OAuth (gho_), user-to-server (ghu_), server-to-server (ghs_), refresh (ghr_) and fine-grained tokens.
+const GITHUB_TOKEN = /^(?:gh[pousr]_[A-Za-z0-9]{36,251}|github_pat_[A-Za-z0-9_]{22,244})$/;
 const ANTHROPIC_KEY = /^sk-ant-(?!oat)[A-Za-z0-9_-]{20,}$/;
 const XAI_KEY = /^xai-[A-Za-z0-9_-]{20,}$/;
 const GEMINI_KEY = /^AIza[0-9A-Za-z_-]{30,}$/;
@@ -42,6 +44,7 @@ function parseObject(value: string): Record<string, unknown> | undefined {
 export function checkSecret(kind: Kind | undefined, field: string, value: string): void {
 	const check = kind?.fields.find(f => f.key === field)?.check;
 	if (value === '' || value.length > MAX_SECRET) throw new Error(`A secret is 1 to ${MAX_SECRET} characters`);
+	if (check === 'github-token' && !GITHUB_TOKEN.test(value)) throw new Error('Not a GitHub token (ghp_…, github_pat_…)');
 	if (check === 'anthropic-key' && !ANTHROPIC_KEY.test(value)) throw new Error('Not an Anthropic API key (sk-ant-…)');
 	if (check === 'xai-key' && !XAI_KEY.test(value)) throw new Error('Not an xAI API key (xai-…)');
 	if (check === 'gemini-key' && !GEMINI_KEY.test(value)) throw new Error('Not a Gemini API key (AIza…)');
