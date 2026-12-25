@@ -42,9 +42,13 @@ test('xai-key: xai- and a long tail', () => {
 	refused('xai-key', 'key', `xai-${'a'.repeat(30)} extra`, /Not an xAI API key/);
 });
 
-test('gemini-key: AIza and a long tail', () => {
+test('gemini-key: AQ. or AIza and a long tail', () => {
+	checkSecret(kind('gemini-key'), 'key', 'AQ.Ab8' + 'Qx_7-w'.repeat(8));
+	refused('gemini-key', 'key', 'AQ.short', /^Not a Gemini API key \(AQ\.…, AIza…\)$/);
+	refused('gemini-key', 'key', `AQ_${'a'.repeat(50)}`, /Not a Gemini API key/);
+	refused('gemini-key', 'key', `AQ.${'a'.repeat(50)} extra`, /Not a Gemini API key/);
 	checkSecret(kind('gemini-key'), 'key', 'AIza' + 'Sy_7-q'.repeat(6));
-	refused('gemini-key', 'key', 'AIzaShort', /^Not a Gemini API key \(AIza…\)$/);
+	refused('gemini-key', 'key', 'AIzaShort', /^Not a Gemini API key \(AQ\.…, AIza…\)$/);
 	refused('gemini-key', 'key', fakeKey, /Not a Gemini API key/);
 	refused('gemini-key', 'key', `AIza${'a'.repeat(35)} extra`, /Not a Gemini API key/);
 });
