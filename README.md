@@ -43,7 +43,8 @@ Fields are optional unless marked required (`!`). A kind may also have one-of gr
 | `github` (default) | `login`, `email`, `token` (secret), an SSH key generated unless `--no-ssh` | The token starts with `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_`. Group `ssh \| token`: a key for git, a token for the API; either is enough |
 | `anthropic-key` | `key` (secret, required) | An Anthropic API key, `sk-ant-…`. A subscription token (`sk-ant-oat…`) is refused |
 | `xai-key` | `key` (secret, required) | An xAI API key for the grok module, `xai-…` |
-| `gemini-key` | `key` (secret, required) | A Gemini API key (Google AI Studio) for the gemini module, `AQ.…` or `AIza…` |
+| `gemini-key` | `key` (secret, required) | A Gemini API key (Google AI Studio) for the gemini and voice modules, `AQ.…` or `AIza…` |
+| `elevenlabs-key` | `key` (secret, required) | An ElevenLabs API key for the voice module, `sk_…` |
 | `doer` | `code` or `peer` (both secret) | `code` is a `YD1-…` pairing code you paste; `peer` is written by the doer module after pairing. User-only |
 | `doer-server` | `private` (secret) | The server's key, created and written by the doer module only |
 | `pin` | `key` (secret, 64 hex) | The key a pin shares with yena, created and written by the pin module only (`pin pair`). User-only |
