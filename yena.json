@@ -1,7 +1,8 @@
 {
 	"name": "account",
-	"version": "0.9.8",
+	"version": "0.9.9",
 	"category": "storage",
+	"skill": "SKILL.md",
 	"description": "Accounts for services (GitHub built in, your own kinds of credentials) that the assistant and other modules use without seeing their secrets",
 	"runtime": "node",
 	"entry": "src/index.ts",

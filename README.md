@@ -6,6 +6,7 @@ Every credential of yena, used blindly. You (or the assistant, with your confirm
 |---|---|
 | Category | `storage` |
 | Commands | `account` |
+| Skill | [SKILL.md](SKILL.md), how an assistant uses it |
 | Settings | the `Accounts` tab |
 | Depends on | `core` (its kit's `SecretInput` and `TextField`) |
 | Needs on `PATH` | `ssh`, `ssh-agent`, `ssh-add`, `sha256sum`, `git` (all in the yena image) |
