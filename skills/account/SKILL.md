@@ -1,6 +1,7 @@
 ---
 name: account
 description: Set up and use the user's stored accounts without seeing their secrets - which account a repository commits and pushes as, SSH keys, API keys, own kinds of credentials, why a module has no access - with the account console command. Use when git push or a module fails for lack of access, or when the user wants to add an account, key or token.
+commands: account
 ---
 
 # Accounts

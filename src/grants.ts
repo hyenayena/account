@@ -1,11 +1,10 @@
-import {randomBytes} from 'node:crypto';
 import {constants as fsConstants} from 'node:fs';
-import {chmod, lstat, mkdir, open, rename, rm, writeFile} from 'node:fs/promises';
+import {chmod, lstat, mkdir, open} from 'node:fs/promises';
 import path from 'node:path';
 import type {CredentialAccess, Logger} from '../../../src/api.js';
 import {NAME} from './fields.js';
 import {KIND_NAME} from './kinds.js';
-import {noopLog} from './log.js';
+import {noopLog, writeFileAtomic} from './deps/host.js';
 
 export const GRANTS_FILE = 'grants.json';
 const MAX_FILE = 64 * 1024;
@@ -115,14 +114,7 @@ export function createGrants(dataDir: string, log: Logger = noopLog) {
 		}
 		// v2 only with scopes: an older account module refuses v2 and so falls back to no grants, never to every account.
 		const body = Object.keys(accounts).length > 0 ? {v: 2, grants: sorted, accounts} : {v: 1, grants: sorted};
-		const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-		await writeFile(tmp, JSON.stringify(body, null, '\t') + '\n', {mode: 0o600, flag: 'wx'});
-		try {
-			await rename(tmp, file);
-		} catch (error) {
-			await rm(tmp, {force: true});
-			throw error;
-		}
+		await writeFileAtomic(file, JSON.stringify(body, null, '\t') + '\n');
 		cache = undefined;
 	}
 

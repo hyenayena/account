@@ -4,7 +4,7 @@ import type {MountControl, UiElement} from '../../../../src/api.js';
 import {checkFields, missingOf, NAME} from '../fields.js';
 import type {Kind} from '../kinds.js';
 import type {Account} from '../store.js';
-import {colorEnabled, ListPicker, SecretInput, TextField, useViewHost} from './kit.js';
+import {colorEnabled, ListPicker, SecretInput, TextField, useViewHost} from '../deps/core-ui.js';
 
 const tone = (name: string) => (colorEnabled() ? name : undefined);
 

@@ -1,7 +1,7 @@
 import {lstat, mkdir, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {Logger} from '../../../src/api.js';
-import {noopLog} from './log.js';
+import {noopLog} from './deps/host.js';
 import {secretAad, sshAad} from './vault.js';
 import type {SecretEntry, Store} from './store.js';
 
@@ -59,6 +59,7 @@ async function migrateKey(store: Store, name: string, encrypted: boolean): Promi
 	try {
 		let done = false;
 		if (encrypted) {
+			// quiet: no readable key there yet: it is written anew
 			const existing = await store.privateKey(name).catch(() => undefined);
 			done = existing?.equals(plain) ?? false;
 			existing?.fill(0);
@@ -122,6 +123,7 @@ export async function inventory(store: Store): Promise<Inventory> {
 	for (const k of await store.files.keyFiles()) {
 		if (k.plain) counts.plaintext++;
 		else if (k.encrypted) {
+			// quiet: counted as undecryptable below
 			const key = await store.privateKey(k.name).catch(() => undefined);
 			if (key) counts.encrypted++;
 			else counts.undecryptable++;
@@ -186,6 +188,7 @@ export async function reset(store: Store, log: Logger = noopLog): Promise<{secre
 		}
 		for (const k of await store.files.keyFiles()) {
 			if (k.plain || !k.encrypted) continue;
+			// quiet: reported in the else below
 			const key = await store.privateKey(k.name).catch(() => undefined);
 			if (key) key.fill(0);
 			else {
