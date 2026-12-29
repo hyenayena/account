@@ -5,16 +5,13 @@ import {createCommand} from './commands.js';
 import {gitSshResolver} from './git.js';
 import {createGrants, type Grants} from './grants.js';
 import {createKinds} from './kinds.js';
-import {noopLog} from './log.js';
+import {noopLog} from './deps/host.js';
 import {inventory, migrate} from './migrate.js';
 import {createProvider} from './provider.js';
 import {retireKinds} from './retire.js';
 import {createStore, type Store} from './store.js';
 
-const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g;
 const MIN_REDACTED = 6;
-
-export const redactPrivateKeys = (text: string) => text.replace(PRIVATE_KEY, '[private key]');
 
 export function redactValues(values: readonly string[]): (text: string) => string {
 	const sorted = [...new Set(values)].filter(v => v.length >= MIN_REDACTED).sort((a, b) => b.length - a.length);
@@ -56,11 +53,11 @@ export function createPlugin(opts: {agents?: boolean} = {}): ModulePlugin {
 		const log = host.log ?? noopLog;
 		const raw = createStore(host.dataDir, {log});
 		let redactSecrets = redactValues([]);
-		log.addRedactor(text => redactSecrets(redactPrivateKeys(raw.vault.redact(text))));
+		log.addRedactor(text => redactSecrets(raw.vault.redact(text)));
 		await migrate(raw, log);
 		const grants = createGrants(host.dataDir, log);
 		await retireKinds({store: raw, grants, dataDir: host.dataDir, log});
-		const left = await inventory(raw).catch(() => undefined);
+		const left = await inventory(raw).catch(err => void log.warn('vault not looked through', {err}));
 		if (left && left.plaintext > 0) log.warn('vault has unencrypted entries', {count: left.plaintext});
 		const agented =
 			opts.agents === false

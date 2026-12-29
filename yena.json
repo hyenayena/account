@@ -1,11 +1,12 @@
 {
 	"name": "account",
-	"version": "0.9.10",
+	"version": "0.9.13",
 	"category": "storage",
-	"skill": "SKILL.md",
+	"skills": ["skills/account/SKILL.md"],
 	"description": "Accounts for services (GitHub built in, your own kinds of credentials) that the assistant and other modules use without seeing their secrets",
 	"runtime": "node",
 	"entry": "src/index.ts",
+	"host": "^0.11.7",
 	"ui": "src/ui/app.tsx",
 	"export": {"deny": ["**"]},
 	"dependencies": {

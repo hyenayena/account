@@ -84,6 +84,7 @@ export function createProvider(deps: {store: Store; kinds: Kinds; grants: Grants
 
 	async function info(a: Account): Promise<CredentialAccount> {
 		const secrets = await store.secretNames(a.name);
+		// quiet: an account of a kind that is gone is still listed
 		const kind = await kinds.get(a.kind).catch(() => undefined);
 		return {
 			name: a.name,

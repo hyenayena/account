@@ -10,6 +10,8 @@ const ANTHROPIC_KEY = /^sk-ant-(?!oat)[A-Za-z0-9_-]{20,}$/;
 const XAI_KEY = /^xai-[A-Za-z0-9_-]{20,}$/;
 // AQ. keys (auth keys) are what Google AI Studio makes since May 2026; AIza ones (standard keys) still work when restricted.
 const GEMINI_KEY = /^(?:AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z._-]{20,})$/;
+// sk_ keys are what ElevenLabs makes now; its first ones were 32 hex characters.
+const ELEVENLABS_KEY = /^(?:sk_[0-9A-Za-z]{20,}|[0-9a-f]{32})$/;
 // A shape check only: the doer module owns the pairing code format, its checksum and expiry.
 const PAIRING_CODE = /^YD1-[0-9A-Za-z-]{140,600}$/;
 const HEX_KEY = /^[0-9a-f]{64}$/;
@@ -49,6 +51,7 @@ export function checkSecret(kind: Kind | undefined, field: string, value: string
 	if (check === 'anthropic-key' && !ANTHROPIC_KEY.test(value)) throw new Error('Not an Anthropic API key (sk-ant-…)');
 	if (check === 'xai-key' && !XAI_KEY.test(value)) throw new Error('Not an xAI API key (xai-…)');
 	if (check === 'gemini-key' && !GEMINI_KEY.test(value)) throw new Error('Not a Gemini API key (AQ.…, AIza…)');
+	if (check === 'elevenlabs-key' && !ELEVENLABS_KEY.test(value)) throw new Error('Not an ElevenLabs API key (sk_…)');
 	if (check === 'doer-pairing-code' && !PAIRING_CODE.test(value)) throw new Error('Not a yenadoer pairing code (YD1-…)');
 	if (check === 'doer-peer' && !validPeer(value)) throw new Error('Not a doer peer record ({v: 1, pub, host, pairedAt})');
 	if (check === 'x25519-private' && !HEX_KEY.test(value)) throw new Error('Not an X25519 private key (64 lowercase hex characters)');

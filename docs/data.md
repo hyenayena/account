@@ -25,7 +25,7 @@ Outside it, on tmpfs: `/tmp/yena-account-<uid>-<12 hex of sha256(data dir)>/` (0
 | File in `src/` | What it holds |
 |---|---|
 | `index.ts` | The plugin: redactors, migration and retirement at load, provider registration, grant pruning |
-| `commands.ts` | The `account` command and the settings tab |
+| `commands.ts`, `commands/` | The `account` command and the settings tab; a file each for the larger parts |
 | `kinds.ts` | Built-in, retired and own kinds |
 | `validate.ts` | Secret checks, JSON leaves for the redactor |
 | `store.ts` | Accounts, encrypted secrets and keys |
@@ -36,7 +36,7 @@ Outside it, on tmpfs: `/tmp/yena-account-<uid>-<12 hex of sha256(data dir)>/` (0
 | `provider.ts` | The credential provider: checks and audit |
 | `openssh.ts`, `agent.ts`, `git.ts` | Key generation, the ssh-agents, git |
 | `public.ts` | The entry for other modules |
-| `ui/` | Form, hidden input, typed confirmation, kit adapter |
+| `ui/` | Form, hidden input, typed confirmation |
 
 `bin/ssh-as` is the ssh command git uses.
 

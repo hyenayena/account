@@ -63,6 +63,7 @@ export async function accountOf(git: Git, dir: string): Promise<{root: string; n
 export async function unuseAccount(git: Git, dir: string): Promise<string> {
 	const root = await repoRoot(git, path.resolve(dir));
 	for (const key of ['core.sshCommand', ACCOUNT_KEY, 'user.name', 'user.email']) {
+		// quiet: git fails for a key that is not set
 		await git(['-C', root, 'config', '--local', '--unset-all', key]).catch(() => undefined);
 	}
 	return root;

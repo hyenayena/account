@@ -5,7 +5,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import type {BuildInfo, Command, CommandContext, CredentialProvider, Logger, MountControl, MountOptions, PluginHost, SettingsTab, StyledBlock} from '../../../src/api.js';
 import {createGrants} from '../src/grants.js';
-import {createPlugin, redactPrivateKeys, redactValues} from '../src/index.js';
+import {createPlugin, redactValues} from '../src/index.js';
 import {BUILTIN_KINDS} from '../src/kinds.js';
 import {createStore} from '../src/store.js';
 import {makeCtx, tmp} from './helpers.js';
@@ -94,6 +94,7 @@ test('a kind of your own: fields on the command line, secrets only through the h
 		'  anthropic-key (built in): key! (secret)',
 		'  xai-key (built in): key! (secret)',
 		'  gemini-key (built in): key! (secret)',
+		'  elevenlabs-key (built in): key! (secret)',
 		'  doer (built in): code (secret), peer (secret), one of code | peer',
 		'  doer-server (built in): private! (secret)',
 		'  pin (built in): key! (secret)',
@@ -244,11 +245,7 @@ test('the "Add account…" row and "account new" open the step-by-step form in t
 	assert.equal(target, 'panel');
 });
 
-test('the log redactor cuts private key blocks and stored secret values', () => {
-	const begin = '-----BEGIN OPENSSH PRIVATE KEY-----';
-	const end = '-----END OPENSSH PRIVATE KEY-----';
-	assert.equal(redactPrivateKeys(`before ${begin}\nabc\n${end} after`), 'before [private key] after');
-	assert.equal(redactPrivateKeys('x -----BEGIN RSA PRIVATE KEY-----\ncut off'), 'x [private key]');
+test('the log redactor cuts stored secret values', () => {
 	const redact = redactValues(['sk_live_abcdef', 'sk_live_abcdef_longer', 'abc']);
 	assert.equal(redact('a sk_live_abcdef_longer b sk_live_abcdef c abc'), 'a [secret] b [secret] c abc');
 });

@@ -44,6 +44,7 @@ export function accountsFor(moduleDataDir: string): Accounts {
 	const kinds = createKinds(dir);
 	const info = async (a: Awaited<ReturnType<typeof store.list>>[number]): Promise<AccountInfo> => {
 		const secrets = await store.secretNames(a.name);
+		// quiet: an account of a kind that is gone is still listed
 		const kind = await kinds.get(a.kind).catch(() => undefined);
 		return {
 			name: a.name,

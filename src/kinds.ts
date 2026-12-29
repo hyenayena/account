@@ -1,9 +1,10 @@
 import {readFileSync} from 'node:fs';
-import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import path from 'node:path';
+import {writeFileAtomic} from './deps/host.js';
 import {missingOf, SSH_KEY} from './fields.js';
 
-export type SecretCheck = 'github-token' | 'anthropic-key' | 'xai-key' | 'gemini-key' | 'doer-pairing-code' | 'doer-peer' | 'x25519-private' | 'pin-key';
+export type SecretCheck = 'github-token' | 'anthropic-key' | 'xai-key' | 'gemini-key' | 'elevenlabs-key' | 'doer-pairing-code' | 'doer-peer' | 'x25519-private' | 'pin-key';
 // writer 'module': the field is written by the module that owns the kind, never typed in by the user.
 export type Field = {key: string; secret: boolean; required: boolean; check?: SecretCheck; writer?: 'module'};
 // userOnly: an assistant run never changes such accounts; moduleOnly: only a module creates them (built-in kinds only).
@@ -45,6 +46,13 @@ export const BUILTIN_KINDS: Kind[] = [
 	{
 		name: 'gemini-key',
 		fields: [{key: 'key', secret: true, required: true, check: 'gemini-key'}],
+		ssh: false,
+		oneOf: [],
+		builtin: true,
+	},
+	{
+		name: 'elevenlabs-key',
+		fields: [{key: 'key', secret: true, required: true, check: 'elevenlabs-key'}],
 		ssh: false,
 		oneOf: [],
 		builtin: true,
@@ -176,11 +184,8 @@ export function createKinds(dataDir: string) {
 	}
 
 	async function save(kinds: Kind[]): Promise<void> {
-		await mkdir(dataDir, {recursive: true, mode: 0o700});
 		const data: KindsFile = {v: 1, kinds: kinds.map(k => ({name: k.name, fields: k.fields, ...(k.oneOf.length > 0 && {oneOf: k.oneOf})}))};
-		const tmp = `${file}.${process.pid}.tmp`;
-		await writeFile(tmp, JSON.stringify(data, null, '\t') + '\n', {mode: 0o600});
-		await rename(tmp, file);
+		await writeFileAtomic(file, JSON.stringify(data, null, '\t') + '\n');
 	}
 
 	const list = async (): Promise<Kind[]> => [...BUILTIN_KINDS, ...(await custom())];

@@ -42,6 +42,14 @@ test('xai-key: xai- and a long tail', () => {
 	refused('xai-key', 'key', `xai-${'a'.repeat(30)} extra`, /Not an xAI API key/);
 });
 
+test('elevenlabs-key: sk_ and a long tail, or 32 hex characters', () => {
+	checkSecret(kind('elevenlabs-key'), 'key', 'sk_' + '0a1b2c'.repeat(8));
+	checkSecret(kind('elevenlabs-key'), 'key', '0123456789abcdef'.repeat(2));
+	refused('elevenlabs-key', 'key', 'sk_short', /^Not an ElevenLabs API key \(sk_…\)$/);
+	refused('elevenlabs-key', 'key', fakeKey, /Not an ElevenLabs API key/);
+	refused('elevenlabs-key', 'key', `sk_${'a'.repeat(40)} extra`, /Not an ElevenLabs API key/);
+});
+
 test('gemini-key: AQ. or AIza and a long tail', () => {
 	checkSecret(kind('gemini-key'), 'key', 'AQ.Ab8' + 'Qx_7-w'.repeat(8));
 	refused('gemini-key', 'key', 'AQ.short', /^Not a Gemini API key \(AQ\.…, AIza…\)$/);

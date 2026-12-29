@@ -2,6 +2,7 @@ import {createCipheriv, createDecipheriv, randomBytes} from 'node:crypto';
 import {constants as fsConstants} from 'node:fs';
 import {chmod, link, lstat, mkdir, open, rename, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {writeFileAtomic} from './deps/host.js';
 
 export type Envelope = {v: 1; kid: number; iv: string; ct: string; tag: string};
 
@@ -120,9 +121,7 @@ export function createVault(dataDir: string, opts: {encryptedDataExists: () => P
 
 	async function replace(keys: KeyFile): Promise<void> {
 		await ensureDir();
-		const tmp = path.join(dir, `${KEY_FILE}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
-		await writeFile(tmp, keyFileText(remember(keys)), {mode: 0o600, flag: 'wx'});
-		await rename(tmp, file);
+		await writeFileAtomic(file, keyFileText(remember(keys)));
 		cache = undefined;
 	}
 

@@ -1,11 +1,11 @@
-import {randomBytes} from 'node:crypto';
 import {closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readFileSync} from 'node:fs';
-import {chmod, lstat, mkdir, rename, rm, writeFile} from 'node:fs/promises';
+import {chmod, lstat, mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import type {Logger} from '../../../src/api.js';
 import type {Grants} from './grants.js';
 import {RETIRED_KINDS} from './kinds.js';
 import type {Store} from './store.js';
+import {writeFileAtomic} from './deps/host.js';
 
 export const RETIRED_FILE = 'retired.json';
 export const MAX_RETIRED_FILE = 4096;
@@ -48,18 +48,12 @@ async function writeRetired(dataDir: string, added: {logins: number; tokens: num
 	const file = path.join(dataDir, RETIRED_FILE);
 	await mkdir(dataDir, {recursive: true, mode: 0o700});
 	await chmod(dataDir, 0o700);
+	// quiet: none yet
 	const st = await lstat(file).catch(() => undefined);
 	if (st && !st.isFile()) throw new Error(`${RETIRED_FILE} is not a regular file`);
 	const before = st ? readRetired(dataDir) : undefined;
 	const record = {v: 1, at: new Date().toISOString(), logins: (before?.logins ?? 0) + added.logins, tokens: (before?.tokens ?? 0) + added.tokens};
-	const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-	await writeFile(tmp, JSON.stringify(record) + '\n', {mode: 0o600, flag: 'wx'});
-	try {
-		await rename(tmp, file);
-	} catch (error) {
-		await rm(tmp, {force: true});
-		throw error;
-	}
+	await writeFileAtomic(file, JSON.stringify(record) + '\n');
 }
 
 export async function retireKinds(opts: {store: Store; grants: Grants; dataDir: string; log: Logger}): Promise<{logins: number; tokens: number} | undefined> {

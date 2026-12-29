@@ -5,7 +5,7 @@ import path from 'node:path';
 import type {Logger} from '../../../src/api.js';
 import {createKinds, type Kind} from './kinds.js';
 import {checkFields, NAME} from './fields.js';
-import {noopLog} from './log.js';
+import {noopLog, writeFileAtomic} from './deps/host.js';
 import {generateEd25519} from './openssh.js';
 import {checkSecret, secretLeaves} from './validate.js';
 import {createVault, isEnvelope, secretAad, sshAad, type Envelope} from './vault.js';
@@ -106,9 +106,7 @@ export async function writeTemp(file: string, data: string | Buffer, mode = 0o60
 	return tmp;
 }
 
-async function writePrivate(file: string, data: string | Buffer, mode = 0o600): Promise<void> {
-	await rename(await writeTemp(file, data, mode), file);
-}
+const writePrivate = (file: string, data: string | Buffer, mode = 0o600): Promise<void> => writeFileAtomic(file, data, {mode});
 
 const sameBytes = (a: Buffer | string, b: Buffer | string) => Buffer.from(a).equals(Buffer.from(b));
 
@@ -129,6 +127,7 @@ export function createStore(dataDir: string, opts: {log?: Logger} = {}) {
 		for (const entry of await readdir(keysDir).catch(() => [] as string[])) if (entry.endsWith('.enc')) return true;
 		for (const entry of await readdir(secretsDir).catch(() => [] as string[])) {
 			if (!entry.endsWith('.json')) continue;
+			// quiet: a file that cannot be read has nothing to decrypt
 			const data = await readPrivate(path.join(secretsDir, entry)).catch(() => undefined);
 			const decoded = data && decodeSecrets(data.toString('utf8'));
 			if (decoded && decoded.encrypted && decoded.entries.size > 0) return true;
@@ -257,6 +256,7 @@ export function createStore(dataDir: string, opts: {log?: Logger} = {}) {
 
 	async function setSecret(name: string, field: string, value: string | undefined): Promise<void> {
 		const account = await get(name);
+		// quiet: a kind that is gone sets no rules for the value
 		const kind = await kinds.get(account.kind).catch(() => undefined);
 		if (value !== undefined) checkSecret(kind, field, value);
 		const {entries} = await readSecrets(account.name);
