@@ -46,7 +46,9 @@ You decide which module may use which kinds; account keeps that decision, applie
 
 ### The grants file
 
-`grants.json` is 0600, written atomically, never through a symlink, at most 64 KiB, and re-read when it changes. A file that cannot be read or parsed counts as no grants (one warning). At load the grants of modules that are no longer installed are dropped.
+`grants.json` is 0600, written atomically, never through a symlink, at most 64 KiB, and re-read when it changes. A file that cannot be read or parsed counts as no grants (one warning). At load the grants of modules that were removed are dropped (`grants.prune`).
+
+A module this file has not seen installed yet keeps its grants for 30 days: after an update to an image that no longer holds the modules, account starts before the others are installed again. `account grants` lists them as `not installed`, `account revoke <module>` drops them at once.
 
 **Honest scope.** In one process this is a guard and an audit point, not a hard boundary; the boundary against the model is the chat's policy and sandbox.
 

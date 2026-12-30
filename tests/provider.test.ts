@@ -162,6 +162,25 @@ test('grants are pruned for modules that are not installed; written 0600, atomic
 	assert.equal((await stat(grants.file)).mode & 0o777, 0o600);
 });
 
+test('grants wait for modules not installed yet, for 30 days, and go once a module that was here is removed', async () => {
+	const {grants} = await setup();
+	const day = 24 * 60 * 60 * 1000;
+	const now = Date.parse('2026-12-30T00:00:00Z');
+	const old = {v: 2, grants: {pin: {pin: 'write'}, voice: {'gemini-key': 'read'}, github: {github: 'read'}}, accounts: {github: {github: ['work']}}};
+	await writeFile(grants.file, JSON.stringify(old));
+	assert.deepEqual(await grants.prune(['account', 'core'], now), [], 'the first start of an image without the modules');
+	assert.deepEqual(await grants.waiting(), {pin: '2026-12-30T00:00:00.000Z', voice: '2026-12-30T00:00:00.000Z', github: '2026-12-30T00:00:00.000Z'});
+	assert.deepEqual(await grants.prune(['account', 'core', 'pin', 'github'], now + day), []);
+	assert.deepEqual(Object.keys(await grants.waiting()), ['voice']);
+	assert.deepEqual(await grants.accountsOf('github', 'github'), ['work'], 'the limit to an account stays');
+	assert.deepEqual(await grants.prune(['account', 'core', 'pin'], now + 2 * day), ['github'], 'it was here and is removed');
+	assert.deepEqual(await grants.prune(['account', 'core', 'pin'], now + 30 * day), []);
+	assert.deepEqual(await grants.prune(['account', 'core', 'pin'], now + 31 * day), ['voice']);
+	assert.deepEqual(await grants.all(), {pin: {pin: 'write'}});
+	await grants.revoke('pin');
+	assert.deepEqual(JSON.parse(await readFile(grants.file, 'utf8')), {v: 1, grants: {}});
+});
+
 test('one audit record per call, metadata only: no value, no length', async () => {
 	const {provider, grants, records} = await setup();
 	await grants.allow('claude', {...all});
@@ -226,7 +245,7 @@ test('the grants file: v1 without scopes, v2 with them; scopes go with their gra
 	assert.equal(JSON.parse(await readFile(grants.file, 'utf8')).v, 1);
 	await grants.allow('claude', {github: 'read'}, {github: ['gh']});
 	const v2 = JSON.parse(await readFile(grants.file, 'utf8'));
-	assert.deepEqual(v2, {v: 2, grants: {claude: {github: 'read'}}, accounts: {claude: {github: ['gh']}}});
+	assert.deepEqual(v2, {v: 2, grants: {claude: {github: 'read'}}, accounts: {claude: {github: ['gh']}}, seen: ['claude']});
 	await grants.allow('claude', {github: 'read'});
 	assert.equal(await grants.accountsOf('claude', 'github'), undefined, 'a grant without accounts covers every account again');
 	await grants.allow('claude', {github: 'read'}, {github: ['gh']});

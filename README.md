@@ -99,7 +99,7 @@ account kind add svc user! password:secret apiKey:secret --one-of password,apiKe
 
 | Command | Assistant | What it does |
 |---|---|---|
-| `account grants` | safe | A table, a row per kind that an installed module declares: `declared …`, then `granted …` with `every account`, `only <names>` or `no account`, or `not granted` |
+| `account grants` | safe | A table, a row per kind that an installed module declares: `declared …`, then `granted …` with `every account`, `only <names>` or `no account`, or `not granted`; also grants that wait for a module not installed yet |
 | `account grant <module> [kind]… [--account <name>]…` | deny | Gives the module the access its `yena.json` declares, for the given kinds (none: all declared). With `--account`, only those accounts; every kind granted must get one |
 | `account revoke <module> [kind]…` | deny | Takes the grants away (none: all of them) |
 | `account vault status` | safe | `Vault key` (present with its id, not made yet, or missing or unusable), `Encrypted`, and `Not encrypted yet` / `Cannot be decrypted` when any |

@@ -5,13 +5,13 @@ import {byAssistant, clip} from './args.js';
 import type {Deps} from '../commands.js';
 import type {Kind} from '../kinds.js';
 import type {Envelope, VaultStatus} from '../vault.js';
-import type {GrantTable, ModuleGrants, ModuleScopes, ScopeTable} from '../grants.js';
+import {type GrantTable, type ModuleGrants, type ModuleScopes, type ScopeTable, WAIT_MS} from '../grants.js';
 
 export type GrantCommandsScope = {
 	deps: Deps;
 	store: {list: () => Promise<Account[]>; listSync: () => Account[]; get: (name: string) => Promise<Account>; add: (input: {name: string; kind: Kind; fields?: Record<string, string>; ssh?: boolean}, now?: number) => Promise<Account>; setFields: (name: string, kind: Kind, fields: Record<string, string>) => Promise<Account>; secretNames: (name: string) => Promise<string[]>; secretStates: (name: string) => Promise<Record<string, SecretState>>; setSecret: (name: string, field: string, value: string | undefined) => Promise<void>; secret: (name: string, field: string) => Promise<string | undefined>; allSecretValues: () => Promise<string[]>; privateKey: (name: string) => Promise<Buffer>; setDisabled: (name: string, disabled: boolean) => Promise<void>; remove: (name: string) => Promise<void>; usesKind: (kind: string) => Promise<boolean>; vault: {dir: string; encrypt: (plain: Buffer | string, aad: string) => Promise<Envelope>; decrypt: (envelope: unknown, aad: string, account: string) => Promise<Buffer>; status: () => Promise<VaultStatus>; currentKid: () => Promise<number>; beginRotation: () => Promise<number>; finishRotation: () => Promise<void>; discardUnusable: () => Promise<boolean>; redact: (text: string) => string}; dirs: {secrets: string; keys: string}; files: {secretFiles: () => Promise<string[]>; keyFiles: () => Promise<{name: string; encrypted: boolean; plain: boolean}[]>; readSecrets: (name: string) => Promise<SecretsFile>; replaceSecrets: (name: string, fields: Record<string, unknown>, expect: Map<string, string>) => Promise<void>; dropSecrets: (name: string, drop: string[]) => Promise<void>; writeEncryptedKey: (name: string, privateKey: Buffer) => Promise<void>; removePlainKey: (name: string) => Promise<void>; forgetKey: (name: string) => Promise<void>; readPlainKey: (name: string) => Promise<Buffer<ArrayBufferLike> | undefined>}};
 	log: Logger;
-	grants: {file: string; all: () => Promise<GrantTable>; scopes: () => Promise<ScopeTable>; get: (module: string) => Promise<ModuleGrants>; accountsOf(module: string, kind: string): Promise<string[] | undefined>; allow(module: string, kinds: ModuleGrants, accounts?: ModuleScopes): Promise<void>; revoke(module: string, kinds?: string[]): Promise<string[]>; forgetAccount(name: string): Promise<void>; dropKinds(kinds: readonly string[]): Promise<void>; prune(installed: string[]): Promise<string[]>};
+	grants: {file: string; all: () => Promise<GrantTable>; scopes: () => Promise<ScopeTable>; waiting: () => Promise<Record<string, string>>; get: (module: string) => Promise<ModuleGrants>; accountsOf(module: string, kind: string): Promise<string[] | undefined>; allow(module: string, kinds: ModuleGrants, accounts?: ModuleScopes): Promise<void>; revoke(module: string, kinds?: string[]): Promise<string[]>; forgetAccount(name: string): Promise<void>; dropKinds(kinds: readonly string[]): Promise<void>; prune(installed: string[], now?: number): Promise<string[]>};
 	declarers: () => {name: string; version: string; credentials?: Record<string, CredentialAccess>; category?: string; skills?: ModuleSkill[]}[];
 };
 
@@ -20,8 +20,10 @@ export function grantCommands({deps, store, log, grants, declarers}: GrantComman
 	async function showGrants(ctx: CommandContext): Promise<void> {
 		if (!deps.build) return ctx.print('This yena does not tell which modules declare credentials (an older host)');
 		const modules = declarers();
-		if (modules.length === 0) return ctx.print('No installed module declares credentials');
 		const given = await grants.all();
+		const here = new Set(deps.build.modules.map(m => m.name));
+		const waiting = Object.entries(await grants.waiting()).filter(([name]) => !here.has(name));
+		if (modules.length === 0 && waiting.length === 0) return ctx.print('No installed module declares credentials');
 		const scopes = await grants.scopes();
 		const rows: StyledCell[][] = [];
 		for (const m of modules) {
@@ -39,6 +41,12 @@ export function grantCommands({deps, store, log, grants, declarers}: GrantComman
 					effective ? span(`granted ${effective}`, {tone: 'ok'}) : span('not granted', {tone: 'warn'}),
 					...reach,
 				]);
+			}
+		}
+		for (const [name, since] of waiting) {
+			const until = new Date(Date.parse(since) + WAIT_MS).toISOString().slice(0, 10);
+			for (const [kind, access] of Object.entries(given[name] ?? {})) {
+				rows.push([span(name, {bold: true}), kind, span('not installed', {tone: 'muted'}), span(`granted ${access}`, {tone: 'warn'}), span(`kept until ${until}`, {tone: 'muted'})]);
 			}
 		}
 		printStyled(ctx, [table(rows)]);

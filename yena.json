@@ -1,6 +1,6 @@
 {
 	"name": "account",
-	"version": "0.9.13",
+	"version": "0.9.14",
 	"category": "storage",
 	"skills": ["skills/account/SKILL.md"],
 	"description": "Accounts for services (GitHub built in, your own kinds of credentials) that the assistant and other modules use without seeing their secrets",

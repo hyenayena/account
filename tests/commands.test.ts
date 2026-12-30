@@ -355,6 +355,16 @@ test('grants of modules that are no longer installed are pruned at load', async 
 	assert.deepEqual(Object.keys(await createGrants(dir).all()), ['claude'], 'without build info nothing is pruned');
 });
 
+test('account grants lists what waits for a module not installed yet', async () => {
+	const dir = await tmp();
+	await writeFile(createGrants(dir).file, JSON.stringify({v: 1, grants: {later: {'anthropic-key': 'read'}}}));
+	const command = await load(dir, capture().host);
+	const row = (await run(command, 'grants')).find(l => l.startsWith('later'));
+	assert.match(row!, /^later  anthropic-key  not installed  granted read  kept until \d{4}-\d\d-\d\d$/);
+	await run(command, 'revoke later');
+	assert.ok(!(await run(command, 'grants')).some(l => l.startsWith('later')));
+});
+
 test('vault: status shows counts only; rotate and reset refuse assistants; reset asks to type reset', async () => {
 	const dir = await tmp();
 	const command = await load(dir);
