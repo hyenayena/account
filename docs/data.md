@@ -13,7 +13,7 @@ Under `<YENA_DATA>/account` (dir 0700; files 0600, written atomically through an
 | `secrets/<name>.json` (dir 0700) | `{v: 2, fields: {field: envelope}}`. The plaintext `{field: value}` of 0.5.0 is still read until migrated |
 | `keys/` (0700) | `<name>.enc` (encrypted private key), `<name>.pub` (public key, 0644), `<name>.disabled` (marker `ssh-as` checks) |
 | `vault/` (0700) | `key` (0600: `{v: 1, current, keys: [{kid, key}]}`; two keys only during a rotation), `migrate.lock` while migrating, `key.unusable` after a reset moved an unusable key aside |
-| `grants.json` | `{v: 1, grants: {module: {kind: 'read'\|'write'}}}`, or `{v: 2, grants: …, accounts: {module: {kind: [account…]}}}` when any grant names accounts (at most 50 per kind). An older account module refuses v2 and so falls back to no grants, never to every account |
+| `grants.json` | `{v: 1, grants: {module: {kind: 'read'\|'write'}}}`, or `{v: 2, grants: …, accounts: {module: {kind: [account…]}}}` when any grant names accounts (at most 50 per kind). An older account module refuses v2 and so falls back to no grants, never to every account. `seen: [module…]`: modules with grants that were installed here; `waiting: {module: time}`: ones that were not yet, and since when |
 | `disabled/<name>` | Marker of a disabled account |
 | `retired.json` (0600) | `{v: 1, at, logins, tokens}`: how many subscription logins and tokens the retirement of their kinds removed (added to on each removal; no names, no values). Written only when something was removed |
 | `ssh_config` (0644) | Rewritten after every agent sync; included by the image's ssh config |

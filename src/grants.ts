@@ -9,6 +9,8 @@ import {noopLog, writeFileAtomic} from './deps/host.js';
 export const GRANTS_FILE = 'grants.json';
 const MAX_FILE = 64 * 1024;
 const MAX_SCOPE = 50;
+// How long grants wait for a module that has not been installed here yet (an update whose image no longer has it).
+export const WAIT_MS = 30 * 24 * 60 * 60 * 1000;
 export const MODULE_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 export type ModuleGrants = Record<string, CredentialAccess>;
@@ -16,7 +18,9 @@ export type GrantTable = Record<string, ModuleGrants>;
 // A kind absent here: every account of it. Present: only the named accounts.
 export type ModuleScopes = Record<string, string[]>;
 export type ScopeTable = Record<string, ModuleScopes>;
-type Loaded = {grants: GrantTable; scopes: ScopeTable};
+// seen: modules with grants that were installed while this file was kept; once gone, they lose their grants.
+// waiting: modules with grants that were not installed yet, and since when (ISO time).
+type Loaded = {grants: GrantTable; scopes: ScopeTable; seen: string[]; waiting: Record<string, string>};
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -52,7 +56,20 @@ function parse(text: string): Loaded | undefined {
 			scopes[module] = own;
 		}
 	}
-	return {grants, scopes};
+	const seen: string[] = [];
+	if (raw.seen !== undefined) {
+		if (!Array.isArray(raw.seen) || !raw.seen.every(m => typeof m === 'string' && MODULE_NAME.test(m))) return undefined;
+		seen.push(...new Set(raw.seen as string[]));
+	}
+	const waiting: Record<string, string> = {};
+	if (raw.waiting !== undefined) {
+		if (!isObject(raw.waiting)) return undefined;
+		for (const [module, since] of Object.entries(raw.waiting)) {
+			if (!MODULE_NAME.test(module) || typeof since !== 'string' || since.length > 40 || Number.isNaN(Date.parse(since))) return undefined;
+			waiting[module] = since;
+		}
+	}
+	return {grants, scopes, seen, waiting};
 }
 
 export function createGrants(dataDir: string, log: Logger = noopLog) {
@@ -60,7 +77,7 @@ export function createGrants(dataDir: string, log: Logger = noopLog) {
 	let cache: {stamp: string; loaded: Loaded} | undefined;
 	let warned: string | undefined;
 
-	const empty = (): Loaded => ({grants: {}, scopes: {}});
+	const empty = (): Loaded => ({grants: {}, scopes: {}, seen: [], waiting: {}});
 
 	const refuse = (stamp: string): Loaded => {
 		if (warned !== stamp) log.warn('grants file unreadable: no module has credential access');
@@ -100,7 +117,7 @@ export function createGrants(dataDir: string, log: Logger = noopLog) {
 		return loaded;
 	}
 
-	async function save({grants, scopes}: Loaded): Promise<void> {
+	async function save({grants, scopes, seen, waiting}: Loaded): Promise<void> {
 		await mkdir(dataDir, {recursive: true, mode: 0o700});
 		await chmod(dataDir, 0o700);
 		const sorted: GrantTable = {};
@@ -113,20 +130,30 @@ export function createGrants(dataDir: string, log: Logger = noopLog) {
 			if (Object.keys(own).length > 0) accounts[module] = own;
 		}
 		// v2 only with scopes: an older account module refuses v2 and so falls back to no grants, never to every account.
-		const body = Object.keys(accounts).length > 0 ? {v: 2, grants: sorted, accounts} : {v: 1, grants: sorted};
+		const known = seen.filter(m => sorted[m]).sort();
+		const waits = Object.fromEntries(Object.entries(waiting).filter(([m]) => sorted[m] && !known.includes(m)));
+		const body = {
+			...(Object.keys(accounts).length > 0 ? {v: 2, grants: sorted, accounts} : {v: 1, grants: sorted}),
+			...(known.length > 0 && {seen: known}),
+			...(Object.keys(waits).length > 0 && {waiting: waits}),
+		};
 		await writeFileAtomic(file, JSON.stringify(body, null, '\t') + '\n');
 		cache = undefined;
 	}
 
-	const copy = ({grants, scopes}: Loaded): Loaded => ({
+	const copy = ({grants, scopes, seen, waiting}: Loaded): Loaded => ({
 		grants: Object.fromEntries(Object.entries(grants).map(([m, k]) => [m, {...k}])),
 		scopes: Object.fromEntries(Object.entries(scopes).map(([m, k]) => [m, Object.fromEntries(Object.entries(k).map(([kind, names]) => [kind, [...names]]))])),
+		seen: [...seen],
+		waiting: {...waiting},
 	});
 
 	return {
 		file,
 		all: async (): Promise<GrantTable> => copy(await load()).grants,
 		scopes: async (): Promise<ScopeTable> => copy(await load()).scopes,
+		/** Modules whose grants wait for them to be installed, and since when. */
+		waiting: async (): Promise<Record<string, string>> => copy(await load()).waiting,
 		get: async (module: string): Promise<ModuleGrants> => ({...((await load()).grants[module] ?? {})}),
 		/** The accounts of a kind the module may use: undefined for every account of it. */
 		async accountsOf(module: string, kind: string): Promise<string[] | undefined> {
@@ -148,6 +175,8 @@ export function createGrants(dataDir: string, log: Logger = noopLog) {
 				if (accounts[kind]) own[kind] = [...new Set(accounts[kind])];
 				else delete own[kind];
 			}
+			// Only installed modules get grants.
+			if (!loaded.seen.includes(module)) loaded.seen.push(module);
 			await save(loaded);
 		},
 		async revoke(module: string, kinds?: string[]): Promise<string[]> {
@@ -190,15 +219,29 @@ export function createGrants(dataDir: string, log: Logger = noopLog) {
 			}
 			if (changed) await save(loaded);
 		},
-		async prune(installed: string[]): Promise<string[]> {
+		/**
+		 * Drops the grants of modules that were removed. A module that was never seen here keeps them for a while: after an
+		 * update to an image without the modules, account starts before the others are installed again.
+		 */
+		async prune(installed: string[], now = Date.now()): Promise<string[]> {
 			const loaded = copy(await load());
-			const gone = Object.keys(loaded.grants).filter(m => !installed.includes(m));
-			if (gone.length === 0) return [];
-			for (const m of gone) {
-				delete loaded.grants[m];
-				delete loaded.scopes[m];
+			const gone: string[] = [];
+			let changed = false;
+			for (const m of Object.keys(loaded.grants)) {
+				if (installed.includes(m)) {
+					if (loaded.seen.includes(m)) continue;
+					loaded.seen.push(m);
+					delete loaded.waiting[m];
+				} else if (!loaded.seen.includes(m) && loaded.waiting[m] === undefined) {
+					loaded.waiting[m] = new Date(now).toISOString();
+				} else if (loaded.seen.includes(m) || now - Date.parse(loaded.waiting[m]!) > WAIT_MS) {
+					delete loaded.grants[m];
+					delete loaded.scopes[m];
+					gone.push(m);
+				} else continue;
+				changed = true;
 			}
-			await save(loaded);
+			if (changed) await save(loaded);
 			return gone;
 		},
 	};
